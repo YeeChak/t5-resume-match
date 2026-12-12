@@ -48,7 +48,7 @@ flowchart TD
 
 前端使用 React + TypeScript + Vite，React Router 管理页面，Context 管理共享选择、草稿与结果；保留并类型化已有 controller 的状态转换。开发时 Vite 代理现有 API，生产时 FastAPI 托管 `frontend/dist`。Windows 构建先运行 npm 安装/构建，只打包静态产物，最终用户无需 Node.js。详见 [前端接入](frontend-integration.md) 和 [迁移验证](frontend-product-shell.md)。前端与后端测试通过不自动代表外部模型质量验收。
 
-## 四个公开接口
+## 四个业务模块的公开接口
 
 接口定义在 `backend/core/ports.py`；返回 Pydantic 模型或具有相同字段的字典。每个配置创建一个共享实例，因此实现需要线程安全；不要在实例保存单次请求状态。同步方法在线程池执行。网络超时、重试和外部客户端清理由业务模块负责，接入前需明确最大执行时间；本骨架尚无强制任务超时或任务队列。
 

@@ -14,7 +14,7 @@
 复用 custom + openai_chat，新增可选 `T5_DIAGNOSIS_JSON_MODE`：true 显式请求
 JSON object；false 关闭；未设置保留旧行为。仅允许用于 openai_chat。
 不新增 HTTP 客户端、SDK、依赖、模型默认值或自动 fallback。
-详见 [模块配置](../../backend/modules/diagnosis/README.md#siliconflow-接入最终候选已验收)。
+详见 [模块配置](../../backend/modules/diagnosis/README.md#siliconflow-历史接入既有验收事实非当前配置)。
 
 ## 首轮离线验证
 

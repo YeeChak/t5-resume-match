@@ -199,6 +199,8 @@ powershell -ExecutionPolicy Bypass -File scripts/build_windows.ps1
 
 ## 文档导航
 
+[完整文档目录](docs/README.md)按使用场景列出操作步骤、工程参考和历史实验。
+
 | 主题 | 说明 |
 | --- | --- |
 | 操作指南 | [使用手册](docs/user-guide.md) · [内置样例](docs/demo-samples.md) · [AI 设置](docs/ai-settings.md) |
