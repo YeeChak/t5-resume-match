@@ -220,7 +220,7 @@ export default function ResumePage() {
   return (
     <div className="resume-editor" data-module="resume">
       <div className="page-title-row">
-        <LibraryNav kind="resume">上传、粘贴或编辑简历内容，右侧确认关键信息。</LibraryNav>
+        <LibraryNav kind="resume">上传、粘贴或编辑简历内容，再确认关键信息。</LibraryNav>
       </div>
       <Feedback id="resume-status" error={s.error ? status : undefined} busy={Boolean(s.busy)}>
         {status}

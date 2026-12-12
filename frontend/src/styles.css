@@ -637,10 +637,6 @@ pre {
   }
 }
 
-/* Desktop application: retain the workspace layout in narrow browser windows. */
-body {
-  min-width: 1100px;
-}
 
 .sidebar {
   padding-top: 20px;

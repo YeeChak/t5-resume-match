@@ -313,7 +313,7 @@ describe('React lifecycle and protected fields', () => {
     fireEvent.change(input('resume-education'), { target: { value: '' } });
     fireEvent.change(input('resume-skills'), { target: { value: 'SQL' } });
     fireEvent.click(document.querySelector('[data-view=home]')!);
-    await screen.findByRole('heading', { name: '准备好开启下一次机会了吗？' });
+    await screen.findByRole('heading', { name: '求职工作台' });
     fireEvent.click(document.querySelector('[data-view=resume]')!);
     await settleResume();
     expect(input('resume-skills').value).toBe('SQL');

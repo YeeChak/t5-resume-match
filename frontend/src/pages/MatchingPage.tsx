@@ -73,11 +73,16 @@ export default function MatchingPage() {
               </h3>
               <p>{job?.title || '当前目标岗位'} · 结合下方证据，找出与岗位相关的经历和能力。</p>
             </div>
-            <blockquote>
-              “更好的机会
-              <br />
-              从清晰的对比开始。”<cite>—— Vitae</cite>
-            </blockquote>
+            {!r.is_mock && (
+              <div className="match-counts">
+                <span>
+                  已命中 <strong>{r.matched_skills.length}</strong>
+                </span>
+                <span>
+                  未命中 <strong>{r.missing_skills.length}</strong>
+                </span>
+              </div>
+            )}
           </header>
           {!r.is_mock && (
             <section className="panel match-ai" aria-label="DeepSeek 综合评估">

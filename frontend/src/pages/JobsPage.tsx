@@ -244,7 +244,7 @@ export default function JobsPage() {
             {!job && (
               <div className="job-reading-prompt">
                 <h2>选择一个目标岗位</h2>
-                <p>从左侧打开岗位，阅读完整要求后开始匹配。</p>
+                <p>从列表打开岗位，阅读完整要求后开始匹配。</p>
               </div>
             )}
           </div>

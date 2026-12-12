@@ -251,7 +251,7 @@ export function ProductShell() {
       </a>
       <aside className={`sidebar ${collapsed ? 'is-collapsed' : ''}`}>
         <div className="sidebar-header">
-          <Link className="brand" to="/" aria-label="Vitae 首页" hidden={collapsed}>
+          <Link className="brand" to="/" aria-label="Vitae 首页">
             <img src={vitaeLogo} alt="" className="brand-mark" />
             <span>Vitae</span>
           </Link>

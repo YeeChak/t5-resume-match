@@ -1,0 +1,445 @@
+/* The document scrolls on narrow screens. Only long pickers and data tables scroll locally. */
+@media (max-width: 1000px) {
+  html {
+    scroll-padding: 72px 0 calc(90px + env(safe-area-inset-bottom));
+  }
+  .sidebar,
+  .sidebar.is-collapsed {
+    position: sticky;
+    inset: 0 0 auto;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    height: 58px;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--line);
+    border-right: 0;
+    overflow: visible;
+    transition: none;
+  }
+  .sidebar-header,
+  .brand {
+    margin: 0;
+  }
+  .brand > span:last-child {
+    font-size: 20px;
+  }
+  .brand {
+    gap: 7px;
+  }
+  .brand-mark {
+    width: 25px;
+    height: 25px;
+  }
+  .sidebar-toggle {
+    display: none;
+  }
+  .sidebar-bottom,
+  .sidebar.is-collapsed .sidebar-bottom {
+    display: flex;
+    align-items: center;
+    padding: 0;
+    margin: 0;
+    border: 0;
+  }
+  .sidebar-bottom > button,
+  .sidebar.is-collapsed .sidebar-bottom > button {
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+  }
+  .sidebar-bottom > button > span,
+  .sidebar .status-pill > span {
+    display: none;
+  }
+  .sidebar .service-status,
+  .sidebar.is-collapsed .service-status {
+    order: -1;
+    padding: 0 5px;
+  }
+  .sidebar .status-pill::before {
+    width: 8px;
+    height: 8px;
+  }
+  #primary-navigation {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0;
+    border-top: 1px solid var(--line);
+    background: #fff;
+    padding: 4px 3px calc(4px + env(safe-area-inset-bottom));
+    box-shadow: 0 -4px 18px #13203906;
+  }
+  #primary-navigation a {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    font-size: clamp(10px, 2.8vw, 13px);
+    height: 54px;
+  }
+  #primary-navigation a > span {
+    display: block;
+  }
+  #primary-navigation .icon {
+    width: 20px;
+    height: 20px;
+  }
+  .app-frame,
+  .app-frame.sidebar-collapsed {
+    margin: 0;
+    min-height: 0;
+    transition: none;
+  }
+  .app-frame main {
+    padding: 18px 16px calc(90px + env(safe-area-inset-bottom));
+  }
+  .split-workspace-frame,
+  .split-workspace-frame > main,
+  .split-workspace-frame #module-view {
+    display: block;
+    height: auto;
+    overflow: visible;
+  }
+  .split-workspace-frame #module-view > [data-module]:not(.market-dashboard-wide),
+  .split-workspace-frame #module-view > .history-page:not(.market-dashboard-wide) {
+    padding: 0;
+    overflow: visible;
+    scrollbar-gutter: auto;
+  }
+  .home-page {
+    padding: 0;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .home-hero {
+    padding: 24px;
+  }
+  .hero-copy {
+    max-width: 64%;
+  }
+  .flight {
+    max-width: 44%;
+    right: -3%;
+  }
+  .home-material-row {
+    flex-wrap: nowrap;
+  }
+  .home-material-row .material-actions {
+    flex-direction: row;
+  }
+  .home-materials,
+  .home-progress,
+  .home-insight {
+    padding: 18px;
+  }
+  .workflow-steps a {
+    gap: 8px;
+  }
+  .history-workspace,
+  .job-browser {
+    grid-template-rows: auto;
+    flex: auto;
+  }
+  .job-options,
+  .history-list-scroll {
+    max-height: 54dvh;
+    overscroll-behavior: auto;
+  }
+  .job-reading-pane,
+  .history-detail {
+    scrollbar-gutter: auto;
+    overflow: visible;
+  }
+  .page-title-row,
+  .market-heading {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .page-intro {
+    font-size: 14px;
+  }
+  .resume-grid,
+  .job-editor-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .resume-source-workspace {
+    height: auto;
+  }
+  .resume-source textarea {
+    min-height: 150px;
+  }
+  .resume-import,
+  .resume-fields,
+  .job-editor-grid > *,
+  .job-browser > *,
+  .history-workspace > *,
+  .market-topic {
+    min-width: 0;
+  }
+  .market-dashboard .analytics-metrics {
+    gap: 8px;
+  }
+  .market-dashboard .metric-card {
+    padding: 12px;
+  }
+  .market-topic .skill-chart-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .market-dashboard-wide {
+    z-index: 30;
+  }
+  .shell-dialog {
+    max-width: calc(100vw - 24px);
+    width: min(800px, calc(100vw - 24px));
+    padding: 18px;
+  }
+}
+@media (max-width: 720px) {
+  .home-heading h1,
+  .split-workspace-frame .page-heading h1 {
+    font-size: 23px;
+    line-height: 1.4;
+    min-height: 0;
+  }
+  .home-heading time {
+    font-size: 12px;
+  }
+  .home-hero {
+    padding: 23px 19px;
+    border-radius: 15px;
+  }
+  .home-hero h2 {
+    font-size: clamp(21px, 5.7vw, 28px);
+    max-width: 76%;
+  }
+  .hero-copy {
+    max-width: none;
+  }
+  .hero-copy > p:not(.hero-greeting) {
+    font-size: 14px;
+    max-width: 76%;
+    margin-bottom: 16px;
+  }
+  .hero-greeting {
+    font-size: 12px;
+  }
+  .home-hero .inline-actions {
+    gap: 15px;
+  }
+  #home-next {
+    padding: 11px 14px;
+    gap: 8px;
+  }
+  .hero-secondary {
+    font-size: 13px;
+  }
+  .flight {
+    top: 2px;
+    right: -7%;
+    width: 42%;
+    height: auto;
+  }
+  .workflow-steps {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+  }
+  .workflow-steps li:not(:last-child)::after {
+    display: none;
+  }
+  .workflow-steps strong {
+    font-size: 14px;
+  }
+  .workflow-steps small {
+    font-size: 12px;
+  }
+  .step-number {
+    width: 30px;
+    height: 30px;
+    font-size: 14px;
+  }
+  .home-material-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 10px 14px;
+    padding: 15px 0;
+  }
+  .home-material-row:last-child {
+    padding-bottom: 0;
+  }
+  .material-actions {
+    grid-column: 1/-1;
+    gap: 8px;
+  }
+  .material-actions .button {
+    min-height: 44px;
+    flex: 1;
+  }
+  .material-actions .button:last-child {
+    border: 1px solid var(--line);
+  }
+  .home-material-row .material-icon {
+    width: 38px;
+    height: 42px;
+  }
+  .home-material-row .material-icon .icon {
+    width: 22px;
+  }
+  .home-insight .section-heading {
+    margin-bottom: 6px;
+  }
+  .home-insight .section-heading h2,
+  .home-page .home-progress h2,
+  .home-page .materials-heading {
+    font-size: 16px;
+  }
+  .home-insight .insight-links small {
+    font-size: 12px;
+  }
+  .history-workspace,
+  .job-browser,
+  .match-reading-layout,
+  .ability-grid,
+  .match-overview,
+  .match-overview:not(:has(.match-counts)),
+  .pair-selector-fields,
+  .suggestion-workspace,
+  .suggestion-compare,
+  .market-dashboard .analytics-metrics,
+  .market-findings,
+  .market-topic .analytics-skill-list,
+  .analytics-extra,
+  .diagnosis-header .pair-context {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .job-collection,
+  .history-list-panel {
+    max-height: 52dvh;
+  }
+  .job-options,
+  .history-list-scroll {
+    flex: auto;
+  }
+  .history-detail,
+  .job-detail,
+  .resume-source-workspace,
+  .resume-fields,
+  .market-overview-card,
+  .market-topic > .analysis-section,
+  .match-overview,
+  .pair-selector,
+  .product-empty,
+  .job-editor-grid > .panel,
+  .match-ai {
+    padding: 16px;
+  }
+  .match-score-column {
+    border: 0;
+    padding: 0;
+  }
+  .match-score {
+    font-size: 48px;
+  }
+  .job-detail h2,
+  .match-target h3 {
+    font-size: 18px;
+  }
+  .job-detail header .employer-mark {
+    display: none;
+  }
+  .page-title-row,
+  .section-heading,
+  .library-nav,
+  .market-heading,
+  .detail-title-row,
+  .history-toolbar,
+  .job-editor-tabs,
+  .resume-actions,
+  .market-period-controls,
+  .analytics-filters,
+  .suggestion-categories {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .library-nav {
+    min-height: 0;
+    gap: 16px;
+  }
+  .library-nav a:not(.active) {
+    font-size: 17px;
+  }
+  .split-workspace-frame
+    #module-view
+    > [data-module]
+    > :is(.page-title-row, .market-heading, .page-heading) {
+    margin-bottom: 16px;
+  }
+  .market-dashboard .metric-card {
+    min-height: 68px;
+  }
+  .market-dashboard .analytics-scope {
+    font-size: 12px;
+  }
+  .market-dashboard .market-heading {
+    gap: 12px;
+  }
+  .market-dashboard-wide {
+    padding: 14px;
+  }
+  .button {
+    padding-inline: 12px;
+    gap: 7px;
+  }
+  .app-frame :is(input, select, textarea),
+  .shell-dialog :is(input, select, textarea) {
+    font-size: 16px;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .ai-provider-card,
+  .ai-settings-header,
+  .ai-settings-actions {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .suggestion-index {
+    max-height: 225px;
+    overflow: auto;
+  }
+  .suggestion-reader,
+  .suggestion-collection,
+  .analysis-section,
+  .pair-selector-field,
+  .resume-label-row {
+    min-width: 0;
+  }
+}
+@media (min-width: 1001px) {
+  .sidebar.is-collapsed .brand {
+    display: none;
+  }
+}
+@media (max-width: 1000px) {
+  .workflow-steps a,
+  .hero-secondary,
+  .library-nav a,
+  .home-insight .section-heading a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  main :is(button, a, input, select, textarea) {
+    scroll-margin-block: 8px;
+  }
+}
