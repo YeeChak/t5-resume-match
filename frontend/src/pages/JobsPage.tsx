@@ -109,6 +109,12 @@ export default function JobsPage() {
                   disabled={s.busy && !refreshing}
                   onClick={() => {
                     c.choose('jdId', row.id);
+                    if (window.matchMedia?.('(max-width: 1000px)').matches) {
+                      requestAnimationFrame(() => {
+                        readingPane.current?.focus({ preventScroll: true });
+                        readingPane.current?.scrollIntoView({ block: 'start' });
+                      });
+                    }
                   }}
                 >
                   <span className="job-option-title">
@@ -175,6 +181,16 @@ export default function JobsPage() {
                   {job.source_type === 'synthetic' && (
                     <p className="result-provenance">合成演示岗位</p>
                   )}
+                  <Button
+                    className="job-action-jump"
+                    onClick={() => {
+                      const actions = readingPane.current?.querySelector('footer');
+                      actions?.focus({ preventScroll: true });
+                      actions?.scrollIntoView({ block: 'center' });
+                    }}
+                  >
+                    跳到匹配操作 ↓
+                  </Button>
                 </header>
                 <section className="job-requirements">
                   <h3>技能要求</h3>
@@ -214,7 +230,7 @@ export default function JobsPage() {
                     (job.source_type === 'synthetic' ? '合成演示' : '暂未提供')}{' '}
                   {job.source_url && <SafeSource url={job.source_url}>打开岗位链接 ↗</SafeSource>}
                 </p>
-                <footer className="job-detail-actions">
+                <footer className="job-detail-actions" tabIndex={-1} aria-label="岗位匹配操作">
                   <Button
                     id="jobs-run"
                     tone="primary"

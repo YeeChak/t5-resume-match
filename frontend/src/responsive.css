@@ -122,14 +122,7 @@
     gap: 14px;
   }
   .home-hero {
-    padding: 24px;
-  }
-  .hero-copy {
-    max-width: 64%;
-  }
-  .flight {
-    max-width: 44%;
-    right: -3%;
+    padding: 22px;
   }
   .home-material-row {
     flex-wrap: nowrap;
@@ -215,39 +208,28 @@
     font-size: 12px;
   }
   .home-hero {
-    padding: 23px 19px;
-    border-radius: 15px;
+    padding: 18px;
+    display: block;
+  }
+  .progress-dial {
+    display: none;
   }
   .home-hero h2 {
-    font-size: clamp(21px, 5.7vw, 28px);
-    max-width: 76%;
-  }
-  .hero-copy {
-    max-width: none;
+    font-size: 20px;
   }
   .hero-copy > p:not(.hero-greeting) {
     font-size: 14px;
-    max-width: 76%;
-    margin-bottom: 16px;
-  }
-  .hero-greeting {
-    font-size: 12px;
+    margin-bottom: 14px;
   }
   .home-hero .inline-actions {
-    gap: 15px;
+    gap: 14px;
   }
   #home-next {
-    padding: 11px 14px;
+    padding: 10px 12px;
     gap: 8px;
   }
   .hero-secondary {
     font-size: 13px;
-  }
-  .flight {
-    top: 2px;
-    right: -7%;
-    width: 42%;
-    height: auto;
   }
   .workflow-steps {
     display: grid;
@@ -441,5 +423,19 @@
   }
   main :is(button, a, input, select, textarea) {
     scroll-margin-block: 8px;
+  }
+}
+.button.job-action-jump {
+  display: none;
+}
+@media (max-width: 1000px) {
+  .button.job-action-jump {
+    display: inline-flex;
+    min-height: 44px;
+    color: var(--accent);
+    margin-top: 6px;
+  }
+  .job-reading-pane:focus-visible {
+    outline-offset: -3px;
   }
 }

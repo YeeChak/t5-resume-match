@@ -653,7 +653,7 @@
   .job-detail-actions {
     position: sticky;
     bottom: 0;
-    padding: 12px 0 24px;
+    padding: 12px 0 34px;
     margin-bottom: -20px;
     background: white;
     border-top: 1px solid var(--line);

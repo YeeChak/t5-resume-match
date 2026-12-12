@@ -50,12 +50,23 @@ async function run() {
         await nav.locator('[data-view="' + (path || 'home') + '"]').click();
       }
       await page.locator('#module-view ' + selector).waitFor();
+      if (path === 'jobs') {
+        await page.locator('.job-option').first().click();
+        await page.locator('.job-action-jump').click();
+        assert.ok(
+          await page.locator('.job-detail-actions').evaluate((el) => {
+            const rect = el.getBoundingClientRect();
+            const nav = document.querySelector('#primary-navigation').getBoundingClientRect();
+            return document.activeElement === el && rect.top >= 58 && rect.bottom <= nav.top;
+          }),
+        );
+      }
       assert.ok(
         await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
         'Overflow: ' + path,
       );
     }
-    assert.equal(await page.locator('.paper-plane').evaluate((el) => el.getAnimations().length), 0);
+    assert.equal(await page.locator('.progress-dial svg').evaluate((el) => el.getAnimations().length), 0);
     const settings = page.getByRole('button', { name: '设置', exact: true });
     await settings.click();
     await page.locator('dialog[open]').first().waitFor();
