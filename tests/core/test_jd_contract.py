@@ -95,6 +95,7 @@ def test_existing_jd_migration_is_additive_and_repeatable(tmp_path):
             1,
             2,
             5,
+            6,
         ]
     engine.dispose()
 
@@ -122,3 +123,24 @@ def test_real_resume_to_jd_to_keyword_match(app):
         assert set(match["missing_skills"]) == {"Python", "Docker"} and match["is_mock"] is False
         assert client.get("/api/v1/resumes/" + resume["id"]).json()["raw_text"] == original
         assert client.get("/api/v1/matches/" + match["id"]).json() == match
+
+
+def test_sort_indexes_upgrade_existing_tables_once(tmp_path):
+    from sqlalchemy import delete, inspect
+
+    from backend.core.migrations import lookup_indexes
+
+    engine = build_engine(f"sqlite:///{tmp_path / 'upgrade.db'}")
+    try:
+        migrate(engine)
+        with engine.begin() as connection:
+            for index in lookup_indexes:
+                index.drop(connection)
+            connection.execute(delete(versions).where(versions.c.version == 6))
+        migrate(engine)
+        migrate(engine)
+        for table in ("resumes", "jobs"):
+            indexes = inspect(engine).get_indexes(table)
+            assert [i["column_names"] for i in indexes].count(["created_at", "id"]) == 1
+    finally:
+        engine.dispose()

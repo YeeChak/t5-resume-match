@@ -1,11 +1,18 @@
 """Transactional, additive migrations for existing SQLite and PostgreSQL stores."""
 
-from sqlalchemy import Column, Integer, MetaData, Table, insert, select, text, update
+from sqlalchemy import Column, Index, Integer, MetaData, Table, insert, select, text, update
 
-from backend.models.entities import Base, JDRow
+from backend.models.entities import Base, JDRow, ResumeRow
 from backend.schemas.contracts import JDFields, JDSource
 
 versions = Table("schema_migrations", MetaData(), Column("version", Integer, primary_key=True))
+
+
+# Declare indexes once, including when metadata is reused across app restarts.
+lookup_indexes = (
+    Index("ix_resumes_created_id", ResumeRow.created_at, ResumeRow.id),
+    Index("ix_jobs_created_id", JDRow.created_at, JDRow.id),
+)
 
 
 def migrate(engine):
@@ -56,3 +63,9 @@ def migrate(engine):
                     .values(payload={**defaults, **row["payload"]})
                 )
             connection.execute(insert(versions).values(version=5))
+
+        if 6 not in applied:
+            # create_all skips indexes on pre-existing tables.
+            for index in lookup_indexes:
+                index.create(connection, checkfirst=True)
+            connection.execute(insert(versions).values(version=6))

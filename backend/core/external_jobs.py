@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 import httpx
 from fastapi import HTTPException
 from pydantic import ValidationError
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 from backend.core.paths import RUNTIME_ROOT
 from backend.core.services import parse_job_data
@@ -188,8 +188,8 @@ def import_external_jobs(session, provider, source="jobicy"):
     collected = datetime.fromisoformat(feed["fetched_at"]).date()
     if session.get_bind().dialect.name == "postgresql":
         session.execute(text("SELECT pg_advisory_xact_lock(5450003)"))
-    created, existing, skipped, ids = 0, 0, 0, []
-    seen = set()
+    skipped = 0
+    candidates = {}
     for raw in feed["jobs"]:
         try:
             data = convert(raw, collected)
@@ -197,21 +197,24 @@ def import_external_jobs(session, provider, source="jobicy"):
             skipped += 1
             continue
         identifier = f"jd_{source}_{raw['jobId'] if source == 'ncss' else raw['id']}"
-        if identifier in seen:
+        if identifier in candidates:
             skipped += 1
             continue
-        seen.add(identifier)
-        if session.get(JDRow, identifier) is not None:
-            existing += 1
-        else:
-            payload = parsed_payload(provider, data)
-            session.add(JDRow(id=identifier, payload=payload, is_mock=False))
-            session.flush()
-            created += 1
-        ids.append(identifier)
+        candidates[identifier] = data
+
+    # Fetch only primary keys. Fixed-size batches also cover large cached feeds on SQLite.
+    ids = list(candidates)
+    existing = set()
+    for start in range(0, len(ids), 500):
+        query = select(JDRow.id).where(JDRow.id.in_(ids[start : start + 500]))
+        existing.update(session.scalars(query))
+    for identifier, data in candidates.items():
+        if identifier not in existing:
+            session.add(JDRow(id=identifier, payload=parsed_payload(provider, data), is_mock=False))
+    session.flush()
     return ExternalImportResult(
-        created=created,
-        existing=existing,
+        created=len(ids) - len(existing),
+        existing=len(existing),
         skipped=skipped,
         jd_ids=ids,
         fetched_at=feed["fetched_at"],

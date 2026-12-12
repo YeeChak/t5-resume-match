@@ -859,6 +859,28 @@
   align-items: center;
   margin-top: 20px;
 }
+/* Keep the next action reachable even when the JD fills the reading pane. */
+@media (min-width: 1001px) and (min-height: 680px) {
+  .job-detail-actions {
+    position: sticky;
+    bottom: 0;
+    padding: 12px 0 24px;
+    margin-bottom: -20px;
+    background: white;
+    border-top: 1px solid var(--line);
+  }
+  .job-reading-pane {
+    scroll-padding-bottom: 100px;
+  }
+  .resume-source-workspace {
+    position: sticky;
+    top: 0;
+    height: auto;
+    max-height: calc(100dvh - 120px);
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+}
 .job-detail-actions .primary {
   padding: 12px 24px;
   font-size: 15px;

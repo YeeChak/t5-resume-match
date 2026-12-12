@@ -11,12 +11,20 @@ export interface WorkspaceState {
 }
 export function createWorkspace({ now = Date.now }: { now?: () => number } = {}) {
   let state: WorkspaceState = { resumeId: null, jdId: null, result: null, isMock: true };
-  const cache = new Map<string, { result: WorkspaceState['result']; expires: number }>();
+  const cache = new Map<
+    string,
+    { resumeId: string | null; result: WorkspaceState['result']; expires: number }
+  >();
   const pairKey = (value: WorkspaceState) => JSON.stringify([value.resumeId, value.jdId]);
   const listeners = new Set<(state: WorkspaceState) => void>();
   const getState = () => structuredClone(state);
   return {
     getState,
+    invalidateResume(id?: string) {
+      for (const [key, entry] of cache) {
+        if (id === undefined || entry.resumeId === id) cache.delete(key);
+      }
+    },
     updateSelection(update: Partial<WorkspaceState>) {
       if (
         Object.keys(update).some((key) => !['resumeId', 'jdId', 'result', 'isMock'].includes(key))
@@ -39,6 +47,7 @@ export function createWorkspace({ now = Date.now }: { now?: () => number } = {})
         const previous = cache.get(pairKey(state));
         cache.delete(pairKey(state));
         cache.set(pairKey(state), {
+          resumeId: state.resumeId,
           result: structuredClone(saved),
           expires:
             previous && JSON.stringify(previous.result) === JSON.stringify(saved)

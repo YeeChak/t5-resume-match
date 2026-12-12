@@ -266,3 +266,24 @@ it('shows only one full topic and supports keyboard tab navigation', () => {
   fireEvent.keyDown(screen.getByRole('tab', { name: '薪资分析' }), { key: 'End' });
   expect(screen.getByRole('tabpanel').id).toBe('market-panel-jobs');
 });
+
+it('bounds source rows while keeping every recorded job reachable', () => {
+  const value = result();
+  const first = value.market!.jobs[0];
+  value.market!.jobs = Array.from({ length: 51 }, (_, i) => ({
+    ...first,
+    jd_id: String(i),
+    title: '样本岗位 ' + i,
+  }));
+  show(value);
+  fireEvent.click(screen.getByRole('tab', { name: '岗位与来源' }));
+  const nav = within(screen.getByRole('navigation', { name: '岗位样本分页' }));
+  expect(document.querySelectorAll('#analytics-sources tbody tr')).toHaveLength(25);
+  fireEvent.click(nav.getByText('下一页'));
+  expect(screen.getByText('样本岗位 25')).toBeTruthy();
+  fireEvent.click(nav.getByText('下一页'));
+  expect(screen.getByText('样本岗位 50')).toBeTruthy();
+  expect(document.querySelectorAll('#analytics-sources tbody tr')).toHaveLength(1);
+  fireEvent.click(nav.getByText('上一页'));
+  expect(screen.getByText('样本岗位 49')).toBeTruthy();
+});

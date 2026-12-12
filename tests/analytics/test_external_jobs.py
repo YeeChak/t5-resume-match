@@ -157,3 +157,27 @@ def test_broad_feed_does_not_count_ordinary_go_as_programming_language():
             provider, external.to_job(raw(jobDescription=description), datetime.now(UTC).date())
         )
         assert "Go" in payload["skills"]
+
+
+def test_bulk_duplicate_check_uses_one_lookup_per_feed(monkeypatch, tmp_path):
+    from sqlalchemy import event
+
+    settings = Settings(_env_file=None, database_url=f"sqlite:///{tmp_path / 'feed.db'}")
+    feed = {"fetched_at": datetime.now(UTC).isoformat(), "jobs": [raw(id=i) for i in range(1, 41)]}
+    monkeypatch.setattr(external, "fetch_feed", lambda: (feed, True))
+    with TestClient(create_app(settings)) as client:
+        reads = []
+
+        @event.listens_for(client.app.state.engine, "before_cursor_execute")
+        def record(_conn, _cursor, statement, *_args):
+            if statement.lstrip().upper().startswith("SELECT"):
+                reads.append(statement)
+
+        first = client.post("/api/v1/analytics/external-jobs").json()
+        assert first["created"] == 40
+        assert len(reads) == 1
+        reads.clear()
+        second = client.post("/api/v1/analytics/external-jobs").json()
+        assert second["existing"] == 40
+        assert second["jd_ids"] == first["jd_ids"]
+        assert len(reads) == 1

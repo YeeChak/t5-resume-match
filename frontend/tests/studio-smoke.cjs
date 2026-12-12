@@ -23,10 +23,10 @@ async function post(page, endpoint, data) {
   return response.json();
 }
 async function history(page) {
-  await page.locator('[data-view="resume/history"]').click();
+  await page.locator('[data-view=resume]').click();await page.getByRole('link',{name:'简历库',exact:true}).click();
   await page.locator('.history-page').waitFor();
-  await page.getByRole('button', { name: '刷新档案', exact: true }).waitFor();
-  await page.waitForFunction(() => !document.querySelector('.history-toolbar button')?.disabled);
+  await page.getByRole('button', { name: '刷新列表', exact: true }).waitFor();
+  await page.locator('.history-version-list > li').first().waitFor();
 }
 async function parse(page) {
   const response = page.waitForResponse(r => r.url().endsWith('/api/v1/resumes/preview'));
@@ -52,13 +52,13 @@ async function parse(page) {
       for (let index = 0; index < 4; index++) jobs.push(await post(page, '/api/v1/jobs', { title: `Studio ${width} Role ${index}`, company: '合成验收工作室', jd_text: 'Python SQL 数据分析', source_type: 'synthetic' }));
       await page.goto(base + '/#/resume/history');
       await page.getByRole('heading', { name: selected.name, exact: true }).waitFor();
-      assert.equal(await page.locator('.history-card').count(), 12);
+      assert.equal(await page.locator('.history-version-list > li').count(), 12);
       await shot(page, 'history-collection-' + width);
       // Cancellation must leave both the database and visible record intact.
       page.once('dialog', dialog => dialog.dismiss());
       await page.getByRole('button', { name: '删除简历 ' + selected.name, exact: true }).click();
       assert.equal((await page.request.get(base + '/api/v1/resumes/' + selected.id)).status(), 200);
-      const card = page.locator('.history-card').filter({ has: page.getByRole('heading', { name: selected.name, exact: true }) });
+      const card = page.locator('.history-version-list > li').filter({ hasText: selected.name });
       await card.getByRole('button', { name: '打开简历 →', exact: true }).click();
       await page.locator('#resume-next').waitFor();
       await page.locator('#resume-next').click();
@@ -66,14 +66,14 @@ async function parse(page) {
       await page.locator('#job-search').fill(`Studio ${width} Role 2`);
       assert.equal(await page.locator('.job-option').count(), 1);
       await page.locator('#job-search').fill('不存在的目标-zz-no-match');
-      await page.getByText('没有找到相符的岗位。试试其他关键词，或添加新的目标。', { exact: true }).waitFor();
+      await page.getByText('没有相符岗位，试试其他关键词。', { exact: true }).waitFor();
       assert.equal(await page.locator('.job-option').count(), 0);
       await shot(page, 'jobs-search-empty-' + width);
       await page.locator('#job-search').fill('');
-      await page.getByRole('button', { name: '＋ 添加岗位', exact: true }).click();
-      assert.notEqual(await page.locator('.job-form').getAttribute('open'), null);
+      await page.getByRole('button', { name: '添加岗位', exact: true }).click();
+      await page.locator('.job-create-page').waitFor();
       await page.locator('#jobs-title').waitFor({ state: 'visible' });
-      await page.locator('.job-form summary').click();
+      await page.getByRole('link', {name:'岗位库',exact:true}).click();
       await page.locator(`[data-job-id="${jobs[0].id}"]`).click();
       const matchResponse = page.waitForResponse(r => r.url().endsWith('/api/v1/matches') && r.request().method() === 'POST');
       await page.locator('#jobs-run').click();
@@ -100,11 +100,11 @@ async function parse(page) {
       assert.equal(await page.getByTestId('diagnosis-result').isVisible(), false);
       await history(page);
       await page.getByRole('button', { name: '下一页 →', exact: true }).click();
-      await page.waitForFunction(() => document.querySelector('.history-toolbar p')?.textContent?.includes('第 2 页'));
+      await page.waitForFunction(() => document.querySelector('.history-list-count')?.textContent?.includes('第 2 页'));
       await shot(page, 'history-page-two-' + width);
       page.once('dialog', dialog => dialog.accept());
       await page.getByRole('button', { name: '清空全部', exact: true }).click();
-      await page.getByRole('heading', { name: '你的故事，从第一份简历开始', exact: true }).waitFor();
+      await page.getByRole('heading', { name: '还没有保存的简历', exact: true }).waitFor();
       assert.deepEqual(await (await page.request.get(base + '/api/v1/resumes?limit=100&offset=0')).json(), []);
       await shot(page, 'history-empty-' + width);
       // Use a fresh editor to isolate suggestion behavior from retained deletion drafts.

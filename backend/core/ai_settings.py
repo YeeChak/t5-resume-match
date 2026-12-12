@@ -1,113 +1,34 @@
 """Local, masked AI configuration; atomic provider swaps never mutate in-flight services."""
 
-import json
-import os
 import threading
 from copy import copy
 from pathlib import Path
-from typing import Literal
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-import httpx
 from fastapi import HTTPException
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
+from pydantic import SecretStr
 
+from backend.core.model_probe import test_connection
+from backend.core.profile_models import (
+    MODULES,
+    PROVIDER_KEYS,
+    ModelConfig,
+    ProfileAction,
+    ResetConfig,
+    RevealKey,
+    SavedProfile,
+    SaveExit,
+    UpdateConfig,
+)
+from backend.core.profile_store import read_profiles, write_profiles
 from backend.core.providers import Provider
-from backend.modules.diagnosis.config import DiagnosisSettings, secure_url
+from backend.modules.diagnosis.config import DiagnosisSettings
 from backend.modules.diagnosis.public import DiagnosisService
 from backend.modules.jobs.assessment import AssessmentSettings
 from backend.modules.jobs.public import JobsService
 from backend.modules.resume.config import ResumeSettings
 from backend.modules.resume.public import ResumeService
-
-Module = Literal["resume", "matching", "diagnosis", "vision"]
-MODULES = ("resume", "matching", "diagnosis", "vision")
-PROVIDER_KEYS = {
-    "resume": "resume",
-    "matching": "jobs",
-    "diagnosis": "diagnosis",
-    "vision": "resume",
-}
-
-
-class ModelConfig(BaseModel):
-    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
-    base_url: str = Field(min_length=1, max_length=2048)
-    model: str = Field(min_length=1, max_length=200)
-    api_style: Literal["chat_completions", "responses"] = "chat_completions"
-    api_key: SecretStr | None = Field(default=None, max_length=4096, repr=False)
-
-    @field_validator("base_url")
-    @classmethod
-    def address(cls, value):
-        try:
-            return secure_url(value.strip())
-        except Exception:
-            raise ValueError("需要合法 HTTPS 服务地址") from None
-
-    @field_validator("model")
-    @classmethod
-    def model_name(cls, value):
-        value = value.strip()
-        if not value or any(ord(c) < 32 for c in value):
-            raise ValueError("需要有效模型名")
-        return value
-
-    @field_validator("api_key")
-    @classmethod
-    def key(cls, value):
-        if value is None:
-            return None
-        secret = value.get_secret_value().strip()
-        if any(ord(c) < 32 for c in secret):
-            raise ValueError("密钥格式无效")
-        return SecretStr(secret) if secret else None
-
-
-class UpdateConfig(ModelConfig):
-    modules: list[Module] = Field(default_factory=list, max_length=4)
-    revision: str = Field(min_length=1, max_length=64)
-    profile_id: str | None = Field(default=None, max_length=64)
-    profile_name: str = Field(default="我的供应商", min_length=1, max_length=80)
-    source_module: Module | None = None
-
-    @field_validator("profile_name")
-    @classmethod
-    def name(cls, value):
-        if not value.strip():
-            raise ValueError("供应商名称不能为空")
-        return value.strip()
-
-
-class SavedProfile(BaseModel):
-    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
-    name: str = Field(min_length=1, max_length=80)
-    config: ModelConfig
-
-
-class ResetConfig(BaseModel):
-    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
-    modules: list[Module] = Field(min_length=1, max_length=4)
-    revision: str = Field(min_length=1, max_length=64)
-
-
-class ProfileAction(ResetConfig):
-    profile_id: str = Field(min_length=1, max_length=64)
-    modules: list[Module] = Field(default_factory=list, max_length=4)
-
-
-class RevealKey(BaseModel):
-    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
-    revision: str = Field(min_length=1, max_length=64)
-    module: Module
-    profile_id: str | None = Field(default=None, max_length=64)
-
-
-class SaveExit(BaseModel):
-    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
-    revision: str = Field(min_length=1, max_length=64)
-    update: UpdateConfig | None = None
 
 
 def effective(module, service):
@@ -164,22 +85,7 @@ class AISettings:
         self.assignments: dict[str, str] = {}
         if path and path.exists():
             try:
-                raw = json.loads(path.read_text(encoding="utf-8"))
-                if not isinstance(raw, dict) or raw.get("version") not in (1, 2):
-                    raise ValueError("invalid settings file")
-                if raw["version"] == 1:
-                    for module, values in raw["modules"].items():
-                        identifier = "imported-" + module
-                        self.profiles[identifier] = SavedProfile(
-                            name=module + " 配置", config=ModelConfig.model_validate(values)
-                        )
-                        self.assignments[module] = identifier
-                else:
-                    self.profiles = {
-                        identifier: SavedProfile.model_validate(value)
-                        for identifier, value in raw["profiles"].items()
-                    }
-                    self.assignments = raw["assignments"]
+                self.profiles, self.assignments = read_profiles(path)
                 self.validate_assignments(self.profiles, self.assignments)
                 app.state.providers = self.providers(
                     self.active_configs(self.profiles, self.assignments)
@@ -378,36 +284,7 @@ class AISettings:
             providers = self.providers(self.active_configs(profiles, assignments))
         except Exception:
             raise HTTPException(422, "模型配置不兼容，请检查地址、模型名和接口协议。") from None
-        temp = self.path.with_name(self.path.name + "." + uuid4().hex + ".tmp")
-        try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            serializable = {
-                identifier: {
-                    "name": profile.name,
-                    "config": {
-                        **profile.config.model_dump(exclude={"api_key"}),
-                        "api_key": profile.config.api_key.get_secret_value(),
-                    },
-                }
-                for identifier, profile in profiles.items()
-            }
-            descriptor = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-                json.dump(
-                    {"version": 2, "profiles": serializable, "assignments": assignments},
-                    stream,
-                    ensure_ascii=False,
-                )
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.replace(temp, self.path)
-        except OSError:
-            raise HTTPException(503, "本机配置保存失败，当前 AI 配置未改变。") from None
-        finally:
-            try:
-                temp.unlink(missing_ok=True)
-            except OSError:
-                pass
+        write_profiles(self.path, profiles, assignments)
         self.profiles, self.assignments = profiles, assignments
         self.app.state.providers = providers
         self.revision = uuid4().hex
@@ -503,77 +380,3 @@ class AISettings:
                 self.commit(self.profiles, self.assignments)
             self.app.state.exiting = True
             return {"exiting": True, "message": "配置已保存，正在关闭 Vitae 服务。"}
-
-
-def test_connection(config):
-    """An explicit user action only. Synthetic probe, no Resume/JD and no response echo."""
-    suffix = "/responses" if config.api_style == "responses" else "/chat/completions"
-    endpoint = config.base_url if config.base_url.endswith(suffix) else config.base_url + suffix
-    if config.api_style == "responses":
-        payload = {
-            "model": config.model,
-            "input": "Connection test. Reply with OK.",
-            "max_output_tokens": 64,
-        }
-    else:
-        payload = {
-            "model": config.model,
-            "messages": [{"role": "user", "content": "Connection test. Reply with OK."}],
-            "max_tokens": 64,
-        }
-        if urlsplit(endpoint).hostname == "api.deepseek.com" and config.model in {
-            "deepseek-flash",
-            "deepseek-v4-flash",
-            "deepseek-v4-pro",
-        }:
-            payload["thinking"] = {"type": "disabled"}
-    try:
-        with httpx.Client(timeout=15, follow_redirects=False) as client:
-            with client.stream(
-                "POST",
-                endpoint,
-                json=payload,
-                headers={"Authorization": "Bearer " + config.api_key.get_secret_value()},
-            ) as response:
-                if response.status_code in (401, 403):
-                    raise HTTPException(422, "鉴权失败，请检查 API Key 及模型访问权限。")
-                if response.status_code == 429:
-                    raise HTTPException(429, "模型服务限流或额度不足，请稍后检查。")
-                response.raise_for_status()
-                chunks, size = [], 0
-                for chunk in response.iter_bytes():
-                    size += len(chunk)
-                    if size > 128 * 1024:
-                        raise ValueError("probe too large")
-                    chunks.append(chunk)
-        result = json.loads(b"".join(chunks))
-        if config.api_style == "responses":
-            valid = result.get("status") == "completed" and any(
-                part.get("type") == "output_text" and bool(part.get("text"))
-                for item in result.get("output", [])
-                if item.get("type") == "message"
-                for part in item.get("content", [])
-            )
-        else:
-            choice = result["choices"][0]
-            message = choice["message"]
-            valid = (
-                choice.get("finish_reason") == "stop"
-                and not message.get("refusal")
-                and isinstance(message.get("content"), str)
-                and bool(message["content"].strip())
-            )
-        if not valid:
-            raise ValueError("incomplete response")
-    except HTTPException:
-        raise
-    except httpx.TimeoutException:
-        raise HTTPException(504, "连接测试超时，请检查地址或稍后重试。") from None
-    except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError, AttributeError):
-        raise HTTPException(
-            502, "未收到完整有效的模型回复，请检查地址、模型名和接口协议。"
-        ) from None
-    return {
-        "ok": True,
-        "message": "连接成功，模型已回复。仅验证连接；尚未保存，也未验证业务输出质量。",
-    }

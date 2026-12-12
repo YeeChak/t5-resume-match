@@ -40,3 +40,20 @@ test('successful pair results restore within 30 minutes and expire without carry
   workspace.updateSelection({resumeId:'r1'});
   assert.equal(workspace.getState().result,null);
 });
+
+test("deleting a resume purges its cached pairs and preserves other versions", () => {
+  const store = createWorkspace();
+  for (const resumeId of ["one", "two"]) {
+    store.updateSelection({ resumeId, jdId: "job" });
+    store.updateSelection({ result: { match: { resume_id: resumeId, jd_id: "job" } } });
+  }
+  store.invalidateResume("one");
+  store.updateSelection({ resumeId: "one" });
+  assert.equal(store.getState().result, null);
+  store.updateSelection({ resumeId: "two" });
+  assert.equal(store.getState().result.match.resume_id, "two");
+  store.invalidateResume();
+  store.updateSelection({ resumeId: null });
+  store.updateSelection({ resumeId: "two" });
+  assert.equal(store.getState().result, null);
+});

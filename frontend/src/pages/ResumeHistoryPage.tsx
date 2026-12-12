@@ -109,6 +109,7 @@ export default function ResumeHistoryPage() {
         { method: 'DELETE' },
       );
       if (signal.aborted) return;
+      store.invalidateResume(row?.id);
       const deleted = (id: string | null | undefined) => Boolean(id && (!row || row.id === id));
       const current = store.getState();
       if (deleted(current.resumeId)) store.updateSelection({ resumeId: null, result: null });
