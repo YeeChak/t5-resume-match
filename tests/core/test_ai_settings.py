@@ -6,7 +6,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.core import ai_settings
+from backend.core import ai_settings, model_probe, profile_store
 from backend.core.config import Settings
 from backend.main import create_app
 from backend.modules.jobs import assessment
@@ -127,7 +127,7 @@ def test_empty_key_reuses_only_same_address_and_conflicts_do_not_overwrite(confi
         assert config.ai_settings_file.read_bytes() == old
         providers = client.app.state.providers
         monkeypatch.setattr(
-            ai_settings.os, "replace", lambda *_: (_ for _ in ()).throw(OSError("private path"))
+            profile_store.os, "replace", lambda *_: (_ for _ in ()).throw(OSError("private path"))
         )
         failed = client.put("/api/v1/settings/ai", json=change(client))
         assert failed.status_code == 503 and "private path" not in failed.text
@@ -251,7 +251,7 @@ def test_explicit_connection_probe_is_bounded_masked_and_does_not_save(
     # Create TestClient before replacing the shared httpx.Client symbol.
     with TestClient(create_app(config)) as client:
         monkeypatch.setattr(
-            ai_settings.httpx,
+            model_probe.httpx,
             "Client",
             lambda **kwargs: original(transport=httpx.MockTransport(reply), **kwargs),
         )
@@ -386,15 +386,15 @@ def test_save_exit_persists_before_shutdown_and_write_failure_keeps_running(conf
 
     with TestClient(create_app(config, shutdown_callback=stopped)) as client:
         update = change(client, modules=["resume"])
-        original = ai_settings.os.replace
+        original = profile_store.os.replace
         monkeypatch.setattr(
-            ai_settings.os, "replace", lambda *_: (_ for _ in ()).throw(OSError("fixture"))
+            profile_store.os, "replace", lambda *_: (_ for _ in ()).throw(OSError("fixture"))
         )
         failed = client.post(
             "/api/v1/settings/ai/save-exit", json={"revision": update["revision"], "update": update}
         )
         assert failed.status_code == 503 and not calls and not client.app.state.exiting
-        monkeypatch.setattr(ai_settings.os, "replace", original)
+        monkeypatch.setattr(profile_store.os, "replace", original)
         response = client.post(
             "/api/v1/settings/ai/save-exit", json={"revision": update["revision"], "update": update}
         )

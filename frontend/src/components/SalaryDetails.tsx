@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { SalaryGroup } from '../core/contracts';
 import { Button } from './ui';
 
@@ -37,27 +37,37 @@ export default function SalaryDetails({ group, label }: { group: SalaryGroup; la
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState('upper');
   const [page, setPage] = useState(0);
-  const groups = new Map<string, SalaryGroup['ranges']>();
-  for (const row of group.ranges) {
-    const key = salaryDirection(row.title);
-    groups.set(key, [...(groups.get(key) || []), row]);
-  }
-  const options = [...groups].sort(
-    (a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], 'zh-CN'),
-  );
+  const { groups, options } = useMemo(() => {
+    const groups = new Map<string, SalaryGroup['ranges']>();
+    for (const row of group.ranges) {
+      const key = salaryDirection(row.title);
+      const rows = groups.get(key);
+      if (rows) rows.push(row);
+      else groups.set(key, [row]);
+    }
+    const options = [...groups].sort(
+      (a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], 'zh-CN'),
+    );
+    return { groups, options };
+  }, [group.ranges]);
   const currentDirection = groups.has(direction) ? direction : options[0]?.[0] || '';
   const sameDirection = groups.get(currentDirection) || [];
-  const matches = sameDirection.filter((row) =>
-    row.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
-  );
-  if (sort === 'upper') matches.sort((a, b) => b.upper - a.upper);
-  if (sort === 'lower') matches.sort((a, b) => b.lower - a.lower);
-  if (sort === 'name') matches.sort((a, b) => a.title.localeCompare(b.title, 'zh-CN'));
+  const matches = useMemo(() => {
+    const keyword = query.trim().toLocaleLowerCase();
+    const filtered = sameDirection.filter((row) => row.title.toLocaleLowerCase().includes(keyword));
+    if (sort === 'upper') filtered.sort((a, b) => b.upper - a.upper);
+    if (sort === 'lower') filtered.sort((a, b) => b.lower - a.lower);
+    if (sort === 'name') filtered.sort((a, b) => a.title.localeCompare(b.title, 'zh-CN'));
+    return filtered;
+  }, [sameDirection, query, sort]);
   const pages = Math.max(1, Math.ceil(matches.length / 6));
   const currentPage = Math.min(page, pages - 1);
   const rows = matches.slice(currentPage * 6, currentPage * 6 + 6);
   // Stable scale across search/pagination within a direction and salary unit.
-  const maximum = Math.max(1, ...sameDirection.map((row) => row.upper));
+  const maximum = useMemo(
+    () => sameDirection.reduce((max, row) => Math.max(max, row.upper), 1),
+    [sameDirection],
+  );
   return (
     <details className="analytics-details salary-range-details">
       <summary>按岗位方向查看薪资 · {group.ranges.length} 个岗位</summary>

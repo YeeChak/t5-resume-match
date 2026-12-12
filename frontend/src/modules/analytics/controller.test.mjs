@@ -138,3 +138,18 @@ test('external import is explicit, deduplicates in-flight clicks, and preserves 
   assert.equal(broken.state().result.summary, 'saved');
   assert.equal(broken.state().error, 'offline');
 });
+
+test('replacing filters and disposing abort pending reads', async () => {
+  const signals = [];
+  const f = setup((_, { signal }) => new Promise((resolve, reject) => {
+    signals.push(signal);
+    signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+  }));
+  const first = f.controller.load();
+  const second = f.controller.load({ source_type: 'real' });
+  assert.equal(signals[0].aborted, true);
+  assert.equal(signals[1].aborted, false);
+  f.abort.abort();
+  assert.equal(signals[1].aborted, true);
+  await Promise.all([first, second]);
+});

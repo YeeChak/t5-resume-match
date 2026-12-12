@@ -53,8 +53,8 @@ it('previews a job screenshot, allows corrections and saves only after confirmat
       return json({ ...job, ...JSON.parse(String(options.body)), id: 'new-job' });
   };
   page('/jobs');
-  fireEvent.click(await screen.findByRole('button', { name: '添加岗位', exact: true }));
-  const picker = screen.getByLabelText('选择岗位截图');
+  await openJobEditor();
+  const picker = await screen.findByLabelText('选择岗位截图');
   fireEvent.change(picker, {
     target: { files: [new File(['synthetic-image'], 'job.png', { type: 'image/png' })] },
   });
@@ -155,6 +155,14 @@ function page(path: string, selected = false) {
   );
   return store;
 }
+async function openJobEditor() {
+  const add = await screen.findByRole('button', { name: '添加岗位', exact: true });
+  await waitFor(() => expect((add as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(add);
+  // Wait for the new route, including its first dynamic import on a cold CI worker.
+  await screen.findByRole('heading', { name: '创建岗位', level: 1 }, { timeout: 4000 });
+}
+
 const input = (id: string) => document.getElementById(id) as HTMLInputElement;
 const settleResume = () => waitFor(() => expect(input('resume-dropzone').disabled).toBe(false));
 describe('React routes and task workspace', () => {
@@ -259,7 +267,7 @@ describe('migrated demo interactions', () => {
   it('all three job fixtures only fill inputs and preserve synthetic provenance on explicit save', async () => {
     page('/jobs', true);
     await screen.findByText('测试同学');
-    fireEvent.click(input('jobs-add'));
+    await openJobEditor();
     const count = requests.length;
     for (const sample of [cpp, go, ml]) {
       fireEvent.click(input('jobs-demo-' + sample.id));
@@ -305,7 +313,7 @@ describe('React lifecycle and protected fields', () => {
     fireEvent.change(input('resume-education'), { target: { value: '' } });
     fireEvent.change(input('resume-skills'), { target: { value: 'SQL' } });
     fireEvent.click(document.querySelector('[data-view=home]')!);
-    await screen.findByRole('heading', { name: '准备好开启下一次机会了吗？' });
+    await screen.findByRole('heading', { name: '求职工作台' });
     fireEvent.click(document.querySelector('[data-view=resume]')!);
     await settleResume();
     expect(input('resume-skills').value).toBe('SQL');
@@ -480,7 +488,7 @@ describe('matching and diagnosis rendering', () => {
     const store = page('/jobs', true);
     await screen.findByText('测试同学');
     fireEvent.change(input('job-search'), { target: { value: '后端' } });
-    fireEvent.click(screen.getByRole('button', { name: '添加岗位', exact: true }));
+    await openJobEditor();
     expect(screen.getByRole('heading', { name: '创建岗位', level: 1 })).toBeTruthy();
     expect(document.activeElement).toBe(
       screen.getByRole('heading', { name: '创建岗位', level: 1 }),
@@ -507,7 +515,7 @@ describe('matching and diagnosis rendering', () => {
     const store = page('/jobs', true);
     await screen.findByText('测试同学');
     expect(document.querySelector('.job-fields-panel')).toBeNull();
-    fireEvent.click(input('jobs-add'));
+    await openJobEditor();
     expect(screen.queryByTestId('selected-job')).toBeNull();
     fireEvent.change(input('jobs-title'), { target: { value: '未保存的岗位' } });
     fireEvent.click(screen.getByRole('link', { name: '岗位库', exact: true }));
@@ -880,8 +888,7 @@ it('searches selectors by skills, supports no results and only changes selection
 it('retains the job library while refreshing on return and preserves it on refresh failure', async () => {
   page('/jobs', true);
   await screen.findByText('测试同学');
-  await waitFor(() => expect(input('jobs-add').disabled).toBe(false));
-  fireEvent.click(input('jobs-add'));
+  await openJobEditor();
   let finish: (response: Response) => void = () => {};
   handler = (path) =>
     path.startsWith('/api/v1/jobs?')

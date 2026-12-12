@@ -66,7 +66,7 @@ flowchart LR
 准备 Python **3.11–3.13**、Node.js **22+**（含 npm）、Git 和 [uv](https://docs.astral.sh/uv/getting-started/installation/)。
 
 ```powershell
-git clone https://github.com/eonewg/t5-resume-match.git
+git clone https://github.com/YeeChak/t5-resume-match.git
 cd t5-resume-match
 Copy-Item .env.example .env
 powershell -ExecutionPolicy Bypass -File .\start.ps1
@@ -158,6 +158,7 @@ docs/                                架构、契约、协作与验收证据
 
 ```powershell
 npm --prefix frontend run build
+uv run --locked lint-imports --no-cache
 uv run --locked pytest -q
 uv run --locked ruff check backend tests scripts examples
 uv run --locked ruff format --check backend tests scripts examples
@@ -165,7 +166,9 @@ node scripts/check_frontend.mjs
 npm --prefix frontend run test:e2e
 ```
 
-浏览器验收使用隔离服务与本机 Edge，AI 为离线替身。真实服务冒烟可运行 `uv run --locked python scripts/smoke.py`，它会创建记录并调用当前配置的 AI，需单独准备可用服务和密钥。PostgreSQL、模型质量与全新安装分别依据对应记录判断。
+单独检查首页和七个按需加载的页面可运行 `node frontend/tests/product-shell-smoke.cjs routes`。默认使用本机 Edge，在 Linux 或 CI 可将 `T5_BROWSER_EXECUTABLE` 设为 Chromium 可执行文件的绝对路径。
+
+浏览器验收使用隔离服务，AI 为离线替身。真实服务冒烟可运行 `uv run --locked python scripts/smoke.py`，它会创建记录并调用当前配置的 AI，需单独准备可用服务和密钥。PostgreSQL、模型质量与全新安装分别依据对应记录判断。
 
 Windows 开发机构建便携版：
 

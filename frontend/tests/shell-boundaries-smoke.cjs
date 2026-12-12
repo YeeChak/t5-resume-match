@@ -11,11 +11,11 @@ const report = {widths:[],kind:'offline integration; explicit Mock AI output',st
 async function shot(page,name) {
   await page.evaluate(()=>scrollTo(0,0));
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no document overflow');
-  assert.equal(await page.locator('nav [aria-current=page]').count(),1, page.url());
+  assert.equal(await page.locator('#primary-navigation [aria-current=page]').count(),1, page.url());
   await page.screenshot({path:path.join(out,name+'.png'),fullPage:true,animations:'disabled'});
 }
 (async()=>{
- const browser=await chromium.launch({channel:'msedge',headless:true});
+ const browser=await chromium.launch(require('./browser-options.cjs'));
  try {
   for (const width of viewports.widths) {
    const context=await browser.newContext({viewport:{width,height:viewports.height(width)},permissions:['clipboard-read','clipboard-write']});
@@ -34,7 +34,7 @@ async function shot(page,name) {
    assert.match(iconResponse.headers()['content-type'], /image\/svg\+xml/);
    assert.ok(await page.locator('[data-view=analytics]').isVisible());await shot(page,'home-empty-'+width);
    await page.locator('#home-next').click();await page.locator('#resume-dropzone:enabled').waitFor();
-   await page.locator('[data-view="resume/history"]').click();await page.locator('.history-version-list > li').filter({hasText:resumeBody.name}).getByRole('button',{name:'打开简历 →',exact:true}).click();await page.locator('#resume-next').waitFor();
+   await page.locator('[data-view=resume]').click();await page.getByRole('link',{name:'简历库',exact:true}).click();await page.locator('.history-version-list > li').filter({hasText:resumeBody.name}).getByRole('button',{name:'打开简历 →',exact:true}).click();await page.locator('#resume-next').waitFor();
    await page.locator('[data-view=home]').click();await page.locator('#home-next').filter({hasText:'继续选择目标岗位'}).waitFor();await shot(page,'home-resume-'+width);
    await page.locator('#home-next').click();await page.locator(`[data-job-id="${job.id}"]`).click();
    await page.locator('[data-view=home]').click();await page.locator('#home-next').filter({hasText:'查看匹配分析'}).waitFor();await page.locator('#home-next').click();
@@ -56,8 +56,8 @@ async function shot(page,name) {
    await page.locator('[data-view=home]').click();await page.locator('#home-next').filter({hasText:'查看建议并核实修改'}).waitFor();await shot(page,'home-diagnosed-'+width);
    await page.goBack();await page.locator('.suggestion-compare').waitFor();assert.equal(generated,1,'back/forward keeps current result');
    await page.locator('[data-view=analytics]').click();await page.locator('#analytics-metrics').waitFor();await page.locator('#analytics-filters summary').click();await page.locator('#analytics-source').selectOption('synthetic');await page.getByRole('button',{name:'应用筛选',exact:true}).click();await page.getByRole('tab',{name:'薪资分析'}).click();await page.getByRole('combobox',{name:'查看哪类薪资'}).selectOption('CNY/month');await page.locator('.salary-range-details > summary').click();await page.locator('[data-currency=CNY][data-period=month]').waitFor();await page.getByRole('combobox',{name:'查看哪类薪资'}).selectOption('EUR/hour');await page.locator('.salary-range-details > summary').click();await page.locator('[data-currency=EUR][data-period=hour]').waitFor();
-   assert.equal(await page.locator('.analytics-salary-range').count(),0);await page.locator('.salary-detail-list input[type=checkbox]').first().check();assert.equal(await page.locator('.analytics-salary-range').count(),1);await shot(page,'analytics-groups-'+width);
-   assert.equal(await page.locator('.analytics-library').count(),0);await page.route('**/api/v1/analytics/external-jobs*',route=>route.fulfill({status:200,json:{created:0,existing:5,skipped:0,cached:true,fetched_at:'2026-09-10T00:00:00Z'}}));await page.locator('#analytics-external-import').click();await page.locator('#analytics-status').filter({hasText:'已有 5 条'}).waitFor();assert.equal(await page.locator('#analytics-source').inputValue(),'real');
+   await page.locator('.salary-detail-controls input[type=search]').fill('分组薪资 '+width);await page.locator('.analytics-salary-range:visible').first().waitFor();assert.equal(await page.locator('.analytics-salary-range').count(),1);await shot(page,'analytics-groups-'+width);
+   assert.equal(await page.locator('.analytics-library').count(),0);await page.route('**/api/v1/analytics/external-jobs*',route=>route.fulfill({status:200,json:{created:0,existing:5,skipped:0,cached:true,fetched_at:'2026-09-10T00:00:00Z'}}));await page.locator('.market-import-options summary').click();await page.locator('#analytics-external-import').click();await page.locator('#analytics-status').filter({hasText:'已有 5 条'}).waitFor();assert.equal(await page.locator('#analytics-source').inputValue(),'');
    assert.deepEqual(errors,[]);report.widths.push({width,home:'all 5 states',navigation:'legacy hash and history',mockHeader:true,matchRecovery:true,salaryGroups:true,externalSyncFixture:true});await context.close();
   }
   report.status='passed';

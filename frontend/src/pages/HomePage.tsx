@@ -1,3 +1,4 @@
+import ProgressDial from '../components/ProgressDial';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { createApi } from '../core/api';
@@ -48,73 +49,94 @@ export default function HomePage() {
     '针对岗位优化简历',
     '查看建议并核实修改',
   ];
+  const hasDraft = Boolean(draft.current?.values.raw_text);
+  const headlines = [
+    hasDraft ? '继续整理你的简历' : '导入并确认简历',
+    '选择目标岗位',
+    '查看岗位匹配结果',
+    '优化简历内容',
+    '核对建议，完善简历',
+  ];
+  const descriptions = [
+    hasDraft
+      ? '草稿还在。核对原文和经历，确认后即可选择岗位。'
+      : '上传文件或粘贴简历原文，核对关键信息后即可开始岗位匹配。',
+    '从岗位库选择目标，或粘贴一份新的招聘要求。',
+    '对照简历和岗位要求，查看关键词命中情况和需要补充的技能。',
+    '结合匹配结果，逐条查看经历描述和关键词建议。',
+    '对照原文检查每一条建议，只采用符合真实经历的修改。',
+  ];
+  const done = complete.filter(Boolean).length;
   return (
     <div className="home-page" data-module="home">
-      <section className="home-hero" aria-labelledby="home-title">
-        <div className="hero-copy">
-          <p className="hero-greeting">
-            {new Date().getHours() < 12
-              ? '早上好'
-              : new Date().getHours() < 18
-                ? '下午好'
-                : '晚上好'}
-          </p>
-          <h1 id="home-title" tabIndex={-1}>
-            准备好开启下一次机会了吗？
-          </h1>
-          <p>从一份好简历开始，让你的经验被看见。</p>
-          <div className="inline-actions">
-            <NextLink id="home-next" to={step.path}>
-              {ctas[active]} <Icon name="arrow" />
-            </NextLink>
-            <Link to="/jobs" className="hero-secondary">
-              选择目标岗位
-            </Link>
-          </div>
-        </div>
-        <blockquote>
-          “更好的机会
-          <br />
-          从清晰的表达开始。”<cite>—— Vitae</cite>
-        </blockquote>
-      </section>
-      <section className="home-progress panel" aria-labelledby="progress-title">
-        <h2 id="progress-title">当前进度</h2>
-        <ol className="workflow-steps">
-          {steps.map((item, i) => (
-            <li
-              key={item.path}
-              data-state={complete[i] ? 'complete' : i === active ? 'current' : 'pending'}
-            >
-              <Link to={item.path}>
-                <span className="step-number">{complete[i] ? <Icon name="check" /> : i + 1}</span>
-                <span>
-                  <strong>{['确认简历', '选择岗位', '查看匹配', 'AI 优化'][i]}</strong>
-                  <small>
-                    {complete[i]
-                      ? [
-                          '已确认',
-                          '已选择',
-                          state.result?.match?.is_mock ? '已查看演示' : '已生成分析',
-                          state.result?.diagnosis?.is_mock ? '已生成演示建议' : '已生成建议',
-                        ][i]
-                      : ['上传或编辑', '设定目标', '尚未分析', '生成建议'][i]}
-                  </small>
-                </span>
+      <header className="home-heading">
+        <h1 id="home-title" tabIndex={-1}>
+          求职工作台
+        </h1>
+        <time>
+          {new Intl.DateTimeFormat('zh-CN', {
+            month: 'long',
+            day: 'numeric',
+            weekday: 'long',
+          }).format(new Date())}
+        </time>
+      </header>
+      <div className="home-task">
+        <section className="home-hero" aria-labelledby="next-title">
+          <ProgressDial completed={complete} />
+          <div className="hero-copy">
+            <p className="hero-greeting">
+              {active === 4 ? '核对建议' : '下一步'} <span aria-hidden="true">/</span> {step.title}
+            </p>
+            <h2 id="next-title">{headlines[active]}</h2>
+            <p>{descriptions[active]}</p>
+            <div className="inline-actions">
+              <NextLink id="home-next" to={step.path}>
+                {ctas[active]} <Icon name="arrow" />
+              </NextLink>
+              <Link to={active === 0 ? '/jobs' : '/resume'} className="hero-secondary">
+                {active === 0 ? '选择目标岗位' : '查看简历'}
               </Link>
-            </li>
-          ))}
-        </ol>
-      </section>
+            </div>
+          </div>
+        </section>
+        <section className="home-progress" aria-labelledby="progress-title">
+          <header>
+            <h2 id="progress-title">当前进度</h2>
+            <span>{done} / 4 已完成</span>
+          </header>
+          <ol className="workflow-steps">
+            {steps.map((item, i) => (
+              <li
+                key={item.path}
+                data-state={complete[i] ? 'complete' : i === active ? 'current' : 'pending'}
+              >
+                <Link to={item.path} aria-current={i === active ? 'step' : undefined}>
+                  <span className="step-number">{complete[i] ? <Icon name="check" /> : i + 1}</span>
+                  <span>
+                    <strong>{['确认简历', '选择岗位', '查看匹配', 'AI 优化'][i]}</strong>
+                    <small>
+                      {complete[i]
+                        ? [
+                            '已确认',
+                            '已选择',
+                            state.result?.match?.is_mock ? '已查看演示' : '已生成分析',
+                            state.result?.diagnosis?.is_mock ? '已生成演示建议' : '已生成建议',
+                          ][i]
+                        : ['上传或编辑', '设定目标', '尚未分析', '生成建议'][i]}
+                    </small>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ol>
+        </section>
+      </div>
       <section className="home-materials" aria-labelledby="home-materials-title">
-        <h2 id="home-materials-title" className="sr-only">
-          正在使用
+        <h2 id="home-materials-title" className="materials-heading">
+          申请材料
         </h2>
         <div className="home-material-row">
-          <h2 className="material-label">
-            <Icon name="resume" />
-            当前简历
-          </h2>
           <span className="material-icon">
             <Icon name="resume" />
           </span>
@@ -132,8 +154,9 @@ export default function HomePage() {
             </p>
           </div>
           <div className="material-actions">
-            <Link className="button primary" to="/resume">
-              {state.resumeId ? '查看确认版本' : '上传简历'} <Icon name="arrow" />
+            <Link className="button secondary accent" to="/resume">
+              {state.resumeId ? '查看确认版本' : hasDraft ? '继续编辑' : '上传简历'}{' '}
+              <Icon name="arrow" />
             </Link>
             <Link className="button secondary" to="/resume/history">
               历史简历
@@ -141,10 +164,6 @@ export default function HomePage() {
           </div>
         </div>
         <div className="home-material-row">
-          <h2 className="material-label">
-            <Icon name="target" />
-            当前目标
-          </h2>
           <span className="material-icon">
             <Icon name="jobs" />
           </span>
@@ -168,16 +187,12 @@ export default function HomePage() {
           </div>
         </div>
       </section>
-      <aside className="home-insight panel">
+      <aside className="home-insight">
         <div className="section-heading">
           <div>
-            <h2>
-              <Icon name="chart" />
-              市场洞察
-            </h2>
-            <p>了解岗位需求与热门技能，把握申请方向。</p>
+            <h2>市场洞察</h2>
           </div>
-          <Link className="button secondary accent" to="/analytics">
+          <Link className="insight-overview" to="/analytics">
             查看洞察 <Icon name="arrow" />
           </Link>
         </div>
@@ -191,6 +206,7 @@ export default function HomePage() {
                 <strong>{topic.label}</strong>
                 <small>{topic.description}</small>
               </span>
+              <Icon name="arrow" />
             </Link>
           ))}
         </div>

@@ -196,7 +196,7 @@ export default function JobCreatePage() {
         <LibraryNav kind="jobs" editing={Boolean(draft.sourceRecord)}>
           {draft.sourceRecord
             ? '正在编辑已保存岗位。修改后保存为新版本，原岗位仍保留在库中。'
-            : '导入岗位要求，在右侧核对后保存；也可以直接手动填写。'}
+            : '导入岗位要求，核对后保存；也可以直接手动填写。'}
         </LibraryNav>
       </div>
       <Feedback error={error} busy={Boolean(busy)}>

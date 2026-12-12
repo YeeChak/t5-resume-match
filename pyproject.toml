@@ -20,7 +20,12 @@ dependencies = [
 build = [
     "pyinstaller>=6.22,<7",
 ]
-dev = ["pytest>=8,<10", "httpx>=0.28,<1", "ruff>=0.11,<1"]
+dev = [
+    "pytest>=8,<10",
+    "httpx>=0.28,<1",
+    "ruff>=0.11,<1",
+    "import-linter>=2.3,<3",
+]
 
 [project.optional-dependencies]
 postgres = ["psycopg[binary]>=3.2,<4"]
@@ -36,3 +41,35 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I", "UP", "B"]
+
+[tool.importlinter]
+root_package = "backend"
+
+[[tool.importlinter.contracts]]
+name = "Feature implementations are independent"
+type = "independence"
+modules = [
+  "backend.modules.resume",
+  "backend.modules.jobs",
+  "backend.modules.diagnosis",
+  "backend.modules.analytics",
+]
+
+[[tool.importlinter.contracts]]
+name = "HTTP adapters stay outside application logic"
+type = "forbidden"
+source_modules = ["backend.core", "backend.modules", "backend.models", "backend.schemas"]
+forbidden_modules = ["backend.api", "backend.main"]
+
+[[tool.importlinter.contracts]]
+name = "Contracts do not depend on persistence or implementations"
+type = "forbidden"
+source_modules = ["backend.schemas"]
+forbidden_modules = ["backend.models", "backend.modules", "backend.core"]
+
+[[tool.importlinter.contracts]]
+name = "Routers delegate persistence to core"
+type = "forbidden"
+source_modules = ["backend.api"]
+forbidden_modules = ["backend.models"]
+allow_indirect_imports = true

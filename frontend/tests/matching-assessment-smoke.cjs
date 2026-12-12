@@ -12,18 +12,20 @@ async function post(route, body) {
   return response.json();
 }
 (async () => {
-  await post('/api/v1/resumes', { name: 'Synthetic Demo Resume', raw_text: 'Synthetic Demo Resume',
+  const resume = await post('/api/v1/resumes', { name: 'Synthetic Demo Resume', raw_text: 'Synthetic Demo Resume',
     education: '计算机本科', skills: ['熟悉 C++、Linux 和 MySQL；未掌握 Redis'], experience: ['使用 C++ 开发课程网络服务'] });
   const job = await post('/api/v1/jobs', { title: 'Synthetic Demo C++ Job', company: '合成演示',
     jd_text: '要求 C++、Linux、MySQL、Redis，有网络服务开发经历，计算机本科。', source_type: 'synthetic' });
-  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  const browser = await chromium.launch(require('./browser-options.cjs'));
   try {
     for (const width of [1440, 1280]) {
       const page = await browser.newPage({ viewport: { width, height: 900 } });
       const errors = [];
       page.on('pageerror', e => errors.push(e.message));
       await page.goto(base + '/#/resume/history');
-      await page.getByRole('button', { name: '打开简历 →', exact: true }).click();
+      await page.locator('.history-version-list li')
+        .filter({ has: page.locator(`[title="${resume.id}"]`) })
+        .getByRole('button', { name: '打开简历 →', exact: true }).click();
       await page.locator('#resume-next').click();
       await page.locator(`[data-job-id="${job.id}"]`).click();
       const matching = page.waitForResponse(r => r.url().endsWith('/api/v1/matches') && r.request().method() === 'POST');

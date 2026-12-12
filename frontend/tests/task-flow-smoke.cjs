@@ -15,11 +15,11 @@ async function shot(page,name) {
 }
 async function layout(page) {
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no whole-page overflow');
-  assert.equal(await page.locator('nav [aria-current=page]').count(),1);
-  assert.ok(await page.locator('#module-view .button.primary:visible').count()<=1,'one primary per stage');
+  assert.equal(await page.locator('#primary-navigation [aria-current=page]').count(),1);
+  for (const panel of await page.locator('.resume-import,.resume-fields,.job-fields-panel,.match-next').all()) assert.ok(await panel.locator('.button.primary:visible').count()<=1,'one primary per panel');
 }
 (async()=>{
- const browser=await chromium.launch({channel:'msedge',headless:true});
+ const browser=await chromium.launch(require('./browser-options.cjs'));
  try {
   for(const [index,width] of report.widths.entries()) {
    const page=await browser.newPage({viewport:{width,height:viewports.height(width)}});
@@ -60,9 +60,9 @@ async function layout(page) {
    assert.deepEqual(await(await page.request.get(base+'/api/v1/resumes/'+saved.id)).json(),saved);
    assert.equal(await page.locator('#resume-history button[data-resume-id="'+saved.id+'"]').count(),1);
    await layout(page);await shot(page,'resume-'+width);
-   await page.locator('#resume-next').click();await page.locator('.current-resume strong').filter({hasText:saved.name||'我的简历'}).waitFor();
+   await page.locator('#resume-next').click();await page.locator('.jobs-resume-context strong').filter({hasText:saved.name||'我的简历'}).waitFor();
    assert.equal(await page.locator('#module-view select').count(),0);
-   await page.locator('.job-form summary').click();await page.locator('#jobs-title').fill('流程验收岗位 '+width);
+   await page.locator('#jobs-add').click();await page.locator('#jobs-title').fill('流程验收岗位 '+width);
    await page.locator('#jobs-company').fill('合成验收公司');await page.locator('#jobs-text').fill('需要 SQL、Python 和 Docker。');await layout(page);
    const creating=page.waitForResponse(r=>r.url().endsWith('/api/v1/jobs')&&r.request().method()==='POST');
    await page.getByRole('button',{name:'保存并选中',exact:true}).click();const job=await(await creating).json();
@@ -71,7 +71,7 @@ async function layout(page) {
    await layout(page);await shot(page,'jobs-'+width);
    await page.locator('#jobs-run').click();await page.waitForURL('**/#/matching');await page.locator('#jobs-result:visible').waitFor();
    assert.equal(await page.locator('#module-view select').count(),0);assert.match(await page.locator('.match-score').innerText(),/33.33%/);
-   assert.deepEqual(await page.locator('.ability-grid section:first-child li').allTextContents(),['SQL']);
+   assert.deepEqual(await page.locator('.ability-grid section:first-child li strong').allTextContents(),['SQL']);
    assert.match(await page.locator('#match-context-note').innerText(),/不代表你不会/);await layout(page);await shot(page,'matching-'+width);
    let diagnosisCalls=0;
    await page.route('**/api/v1/diagnoses',async route=>{
@@ -94,9 +94,9 @@ async function layout(page) {
    await page.locator('[data-view=analytics]').click();await page.locator('#analytics-metrics').waitFor();
    assert.ok(!(await page.locator('#analytics-source').isVisible()));assert.equal(await page.locator('.analytics-library').count(),0);
    assert.match(await page.locator('#analytics-scope').innerText(),/来源/);await layout(page);await shot(page,'analytics-'+width);
-   await page.locator('#analytics-sources summary').click();const table=page.locator('#analytics-sources .analytics-table-scroll');
+   await page.getByRole('tab',{name:'岗位与来源'}).click();const table=page.locator('#analytics-sources .analytics-table-scroll');
    assert.ok(await table.evaluate(e=>e.clientWidth<=innerWidth));
-   await page.locator('#analytics-salary .helper-disclosure summary').click();assert.match(await page.locator('#analytics-salary').innerText(),/不以零薪资/);
+   await page.getByRole('tab',{name:'薪资分析'}).click();await page.locator('#analytics-salary .helper-disclosure summary').click();assert.match(await page.locator('#analytics-salary').innerText(),/不会被当作“薪资为零”/);
    assert.deepEqual(errors,[]);report.checks.push(`${width}px: fresh empty states; ${extension.toUpperCase()} upload/loading/raw text; save/history auto-update; target auto-selection; match; optimization auto-start/cache/error/retry; XSS/provenance; analytics-first; contained scroll`);
    await page.close();
   }

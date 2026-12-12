@@ -9,7 +9,7 @@ const out=process.env.T5_RESUME_RECOVERY_OUT||'.verification/resume-ai-recovery'
 const raw=fs.readFileSync('tests/resume/fixtures/stefano-user.txt','utf8');
 fs.mkdirSync(out,{recursive:true});
 (async()=>{
- const browser=await chromium.launch({channel:'msedge',headless:true});
+ const browser=await chromium.launch(require('./browser-options.cjs'));
  const report={kind:'offline AI failure fixture; no external model call',widths:[],status:'running'};
  try {
   for(const width of viewports.widths) {

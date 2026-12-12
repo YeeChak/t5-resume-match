@@ -212,3 +212,33 @@ def test_diagnosis_rejects_oversized_confirmed_text_without_truncating(client, a
     assert result.status_code == 422
     assert "精简" in result.text
     assert len(client.get("/api/v1/resumes/" + resume["id"]).json()["experience"]) == 2
+
+
+def test_workflow_reads_once_and_isolates_matching_inputs(client, app, monkeypatch):
+    from backend.core import services
+
+    ids = pair(client)
+    jobs = app.state.providers["jobs"].service
+    diagnosis = app.state.providers["diagnosis"].service
+    load, match, diagnose = services.load_pair, jobs.match, diagnosis.diagnose
+    reads = []
+
+    def track(session, selection):
+        reads.append(selection.model_dump())
+        return load(session, selection)
+
+    def change_inputs(resume, jd):
+        resume.skills.append("mutated")
+        jd.jd_text = "mutated"
+        return match(resume, jd)
+
+    def verify(data):
+        assert "mutated" not in data.resume_text
+        assert data.jd_text == "Python SQL"
+        return diagnose(data)
+
+    monkeypatch.setattr(services, "load_pair", track)
+    monkeypatch.setattr(jobs, "match", change_inputs)
+    monkeypatch.setattr(diagnosis, "diagnose", verify)
+    assert client.post("/api/v1/workflow", json=ids).status_code == 201
+    assert reads == [ids]

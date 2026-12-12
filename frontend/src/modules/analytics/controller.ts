@@ -30,6 +30,7 @@ export function connectAnalytics(
     error: '',
     notice: '',
   };
+  let pending: AbortController | undefined;
   let version = 0,
     disposed = false;
   const active = () => !disposed && !signal.aborted;
@@ -39,6 +40,9 @@ export function connectAnalytics(
   async function load(filters = state.filters) {
     if (!active() || state.busy === 'import' || state.busy === 'external') return;
     const ticket = ++version;
+    pending?.abort();
+    const request = new AbortController();
+    pending = request;
     state = {
       ...state,
       filters: { ...filters },
@@ -51,7 +55,9 @@ export function connectAnalytics(
     try {
       if (filters.date_from && filters.date_to && filters.date_from > filters.date_to)
         throw Error('采集日期起点不能晚于终点。');
-      const { data, isMock } = await api.request<AnalysisResponse>(analyticsPath(filters));
+      const { data, isMock } = await api.request<AnalysisResponse>(analyticsPath(filters), {
+        signal: request.signal,
+      });
       if (!active() || ticket !== version) return;
       if (typeof data?.summary !== 'string' || typeof data?.is_mock !== 'boolean')
         throw Error('分析响应无法读取。');
@@ -60,6 +66,7 @@ export function connectAnalytics(
       if (active() && ticket === version)
         state.error = failureMessage(error, '分析加载失败，请重试。');
     } finally {
+      if (pending === request) pending = undefined;
       if (active() && ticket === version) {
         state.busy = '';
         show();
@@ -120,6 +127,7 @@ export function connectAnalytics(
       if (active()) {
         state.notice = `${data.source || (source === 'ncss' ? '国家大学生就业服务平台' : 'Jobicy')}：新增 ${data.created} 条，已有 ${data.existing} 条，跳过 ${data.skipped} 条；${data.cached ? '使用小时缓存' : '已获取最新快照'}。已有岗位保留首次采集版本。`;
         show();
+        return true;
       }
     } catch (error) {
       if (active()) {
@@ -132,6 +140,7 @@ export function connectAnalytics(
   function dispose() {
     disposed = true;
     version++;
+    pending?.abort();
     signal.removeEventListener('abort', dispose);
   }
   signal.addEventListener('abort', dispose, { once: true });

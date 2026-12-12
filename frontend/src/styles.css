@@ -1,26 +1,26 @@
-/* Shared visual language: pale blue workspace, white panels, cobalt actions. */
+/* Shared visual language: neutral application frame, white work areas, blue actions. */
 :root {
   font-family: 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei', system-ui, sans-serif;
-  color: #111b3f;
-  background: #f3f8ff;
+  color: var(--ink);
+  background: var(--canvas);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
-  --ink: #111b3f;
-  --muted: #637599;
-  --accent: #064be9;
-  --accent-hover: #003dca;
-  --canvas: #f3f8ff;
-  --paper: #f6f9fe;
+  --ink: #223548;
+  --muted: #475e75;
+  --accent: #0057d2;
+  --accent-hover: #0040b0;
+  --canvas: #f5f6f7;
+  --paper: #f5f6f7;
   --surface: #fff;
-  --wash: #eaf1ff;
-  --line: #e5edfa;
-  --line-strong: #cedcf2;
+  --wash: #ebf8ff;
+  --line: #dce2e8;
+  --line-strong: #b9c7d4;
   --danger: #d83b50;
   --attention: #8e601b;
   --success: #198368;
-  --radius: 11px;
-  --shadow: 0 3px 14px #4279bd04;
+  --radius: 8px;
+  --shadow: none;
 }
 * {
   box-sizing: border-box;
@@ -637,10 +637,6 @@ pre {
   }
 }
 
-/* Desktop application: retain the workspace layout in narrow browser windows. */
-body {
-  min-width: 1100px;
-}
 
 .sidebar {
   padding-top: 20px;

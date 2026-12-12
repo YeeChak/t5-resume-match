@@ -79,3 +79,29 @@ test('Resume AI has an independent bounded deadline', async () => {
   await assert.rejects(api.request('/api/v1/resumes', {method: 'POST'}), /请求超时/);
   await assert.rejects(createApi({resumeTimeoutMs: 5, fetchImpl}).request('/api/v1/resumes/preview', {method: 'POST'}), /请求超时/);
 });
+
+test('page disposal and individual cancellation both interrupt body reads', async () => {
+  for (const target of ['page', 'request']) {
+    const page = new AbortController();
+    const request = new AbortController();
+    const api = createApi({
+      signal: page.signal, timeoutMs: 500,
+      fetchImpl: async (_, { signal }) => ({
+        json: () => new Promise((_, reject) => {
+          signal.addEventListener('abort', () => reject(Error('aborted')), { once: true });
+          (target === 'page' ? page : request).abort();
+        }),
+      }),
+    });
+    await assert.rejects(api.request('/api/v1/jobs', { signal: request.signal }), /请求已取消/);
+  }
+});
+
+test('a disposed page never starts a new request with a fresh signal', async () => {
+  const page = new AbortController();
+  page.abort();
+  let called = false;
+  const api = createApi({ signal: page.signal, fetchImpl: async () => { called = true; } });
+  await assert.rejects(api.request('/api/v1/jobs', { signal: new AbortController().signal }), /请求已取消/);
+  assert.equal(called, false);
+});

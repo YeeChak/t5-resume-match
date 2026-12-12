@@ -1,19 +1,20 @@
 import vitaeLogo from './assets/vitae.svg';
 import { createPortal } from 'react-dom';
-import { Component, useEffect, useState, useRef, type ReactNode } from 'react';
+import { lazy, Suspense, Component, useEffect, useState, useRef, type ReactNode } from 'react';
 import { HashRouter, Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { WorkspaceProvider } from './core/WorkspaceContext';
 import { createApi } from './core/api';
 import HomePage from './pages/HomePage';
-import ResumePage from './pages/ResumePage';
-import JobsPage from './pages/JobsPage';
-import JobCreatePage from './pages/JobCreatePage';
-import MatchingPage from './pages/MatchingPage';
-import DiagnosisPage from './pages/DiagnosisPage';
-import AnalyticsPage from './pages/AnalyticsPage';
 import Icon, { type IconName } from './components/Icon';
-import ResumeHistoryPage from './pages/ResumeHistoryPage';
 import AISettingsPanel from './components/AISettingsPanel';
+
+const ResumePage = lazy(() => import('./pages/ResumePage'));
+const JobsPage = lazy(() => import('./pages/JobsPage'));
+const JobCreatePage = lazy(() => import('./pages/JobCreatePage'));
+const MatchingPage = lazy(() => import('./pages/MatchingPage'));
+const DiagnosisPage = lazy(() => import('./pages/DiagnosisPage'));
+const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage'));
+const ResumeHistoryPage = lazy(() => import('./pages/ResumeHistoryPage'));
 
 const navigation: [string, string, IconName][] = [
   ['home', '首页', 'home'],
@@ -250,7 +251,7 @@ export function ProductShell() {
       </a>
       <aside className={`sidebar ${collapsed ? 'is-collapsed' : ''}`}>
         <div className="sidebar-header">
-          <Link className="brand" to="/" aria-label="Vitae 首页" hidden={collapsed}>
+          <Link className="brand" to="/" aria-label="Vitae 首页">
             <img src={vitaeLogo} alt="" className="brand-mark" />
             <span>Vitae</span>
           </Link>
@@ -367,18 +368,20 @@ export function ProductShell() {
           )}
           <section id="module-view" aria-label="模块页面">
             <PageBoundary key={location.pathname}>
-              <Routes>
-                <Route path="/" element={<HomePage />} />
-                <Route path="/home" element={<Navigate to="/" replace />} />
-                <Route path="/resume" element={<ResumePage />} />
-                <Route path="/resume/history" element={<ResumeHistoryPage />} />
-                <Route path="/jobs" element={<JobsPage />} />
-                <Route path="/jobs/new" element={<JobCreatePage />} />
-                <Route path="/matching" element={<MatchingPage />} />
-                <Route path="/diagnosis" element={<DiagnosisPage />} />
-                <Route path="/analytics" element={<AnalyticsPage />} />
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </Routes>
+              <Suspense fallback={<p role="status">正在加载页面…</p>}>
+                <Routes>
+                  <Route path="/" element={<HomePage />} />
+                  <Route path="/home" element={<Navigate to="/" replace />} />
+                  <Route path="/resume" element={<ResumePage />} />
+                  <Route path="/resume/history" element={<ResumeHistoryPage />} />
+                  <Route path="/jobs" element={<JobsPage />} />
+                  <Route path="/jobs/new" element={<JobCreatePage />} />
+                  <Route path="/matching" element={<MatchingPage />} />
+                  <Route path="/diagnosis" element={<DiagnosisPage />} />
+                  <Route path="/analytics" element={<AnalyticsPage />} />
+                  <Route path="*" element={<Navigate to="/" replace />} />
+                </Routes>
+              </Suspense>
             </PageBoundary>
           </section>
         </main>
