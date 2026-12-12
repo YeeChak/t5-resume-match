@@ -3,7 +3,7 @@ import type { MarketJob } from '../../core/contracts';
 import { Button, Chips, SafeSource } from '../../components/ui';
 export const sources: Record<string, string> = {
   real: '真实采样',
-  course: '课程样本',
+  course: '历史样本',
   synthetic: '合成演示',
   unknown: '来源暂未提供',
 };

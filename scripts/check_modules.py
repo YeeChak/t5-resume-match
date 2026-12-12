@@ -1,7 +1,7 @@
-"""One-command module smoke gate. It is not an A acceptance verdict.
+"""One-command module smoke gate.
 
-Examples: uv run python -m scripts.check_member resume --examples
-Real module:   uv run python -m scripts.check_member resume
+Examples: uv run python -m scripts.check_modules resume --examples
+Real module:   uv run python -m scripts.check_modules resume
 Diagnosis is offline by default; --live explicitly permits a real diagnosis request.
 """
 
@@ -29,7 +29,7 @@ from backend.schemas.contracts import (
     TextInput,
 )
 from examples.fixtures import load_cases
-from scripts.member_specs import MODULES
+from scripts.module_specs import MODULES
 
 
 class CheckFailure(Exception):
@@ -144,7 +144,7 @@ def run_probe(module, args):
     command = [
         sys.executable,
         "-m",
-        "scripts.check_member",
+        "scripts.check_modules",
         module,
         "--_probe",
         "--provider",
@@ -217,7 +217,7 @@ def main(argv=None):
     run_probe(args.module, args)
     if not args.examples:
         run_module_tests(args.module, timeout=max(args.timeout, 180))
-        print("MODULE_CHECK_PASS：公开自检和测试通过；A 仍需审查实现、范围及业务效果。")
+        print("MODULE_CHECK_PASS：公开自检和测试通过；模型质量需另行评估。")
     return 0
 
 

@@ -1,4 +1,4 @@
-"""A-owned boundary validation and orchestration. Never import module internals."""
+"""Public boundary validation and orchestration. Never import module internals."""
 
 import logging
 from uuid import uuid4

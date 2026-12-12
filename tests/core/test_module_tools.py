@@ -9,9 +9,9 @@ from backend.core.config import Settings
 from backend.core.providers import load_provider, provider_class
 from backend.main import create_app
 from examples.fixtures import load_cases
-from scripts.check_member import CheckFailure, ci_modules, module_tests_exist, probe
-from scripts.check_scope import allowed_path, violations
-from scripts.member_specs import MODULES, branch_owner
+from scripts.check_modules import CheckFailure, ci_modules, module_tests_exist, probe
+from scripts.check_scope import violations
+from scripts.module_specs import MODULES
 
 
 @pytest.mark.parametrize("module", MODULES)
@@ -95,7 +95,7 @@ def test_invalid_mock_marker_rejected(monkeypatch):
         load_provider("resume", module_with(monkeypatch, WrongMarker))
 
 
-def test_d_offline_probe_never_constructs_or_calls_service(monkeypatch):
+def test_diagnosis_offline_probe_never_constructs_or_calls_service(monkeypatch):
     class PaidService:
         def __init__(self):
             raise AssertionError("Do not initialize the paid client")
@@ -124,16 +124,20 @@ def test_ci_requires_all_modules_even_when_missing(tmp_path):
             module_tests_exist(module, tmp_path)
 
 
-def test_scope_rejects_cross_module_and_root_changes():
-    assert allowed_path("D", "backend/modules/jobs/public.py")
-    assert allowed_path("D", "frontend/src/modules/diagnosis/index.js")
-    assert allowed_path("D", "tests/jobs/test_match.py")
-    assert allowed_path("D", "docs/integration_requests/D-vector.md")
-    assert not allowed_path("D", "backend/modules/resume/public.py")
-    assert not allowed_path("D", "tests/quality/test_workflow.py")
-    assert not allowed_path("D", "pyproject.toml")
-    assert not allowed_path("D", "docs/integration_requests/A-example.md")
-    assert violations("D", ["backend/modules/jobs/.env"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "backend/modules/jobs/public.py",
+        "frontend/src/modules/resume/controller.ts",
+        "tests/diagnosis/test_protocols.py",
+        "docs/user-guide.md",
+        "pyproject.toml",
+        "frontend/src/pages/AnalyticsPage.tsx",
+        ".github/workflows/core.yml",
+    ],
+)
+def test_repository_hygiene_is_independent_of_module(path):
+    assert violations([path]) == []
 
 
 def test_branch_policy_is_separate_from_contract_checks():
@@ -144,33 +148,9 @@ def test_branch_policy_is_separate_from_contract_checks():
 
 
 @pytest.mark.parametrize(
-    ("branch", "expected"),
-    [
-        ("feat/core-a", "A"),
-        ("feat/ui-polish-a", "A"),
-        ("feat/resume-ai-a", "A"),
-        ("feat/final-qa-a", "A"),
-        ("feat/intelligence-d", "D"),
-        ("feat/diagnosis-reliability-d", "D"),
-        ("feat/jobs-ranking-d", "D"),
-        ("feat/diagnosis-llm-d", "D"),
-        ("feat/ui-refresh-d", "D"),
-        ("main", None),
-        ("feat/foo", None),
-        ("feature/ui-a", None),
-        ("fix/test-d", None),
-        ("random", None),
-        ("", None),
-    ],
-)
-def test_branch_owner_follows_naming_convention(branch, expected):
-    assert branch_owner(branch) == expected
-
-
-@pytest.mark.parametrize(
     "source,target",
     [
-        ("chore/foo", "feat/core-a"),
+        ("chore/foo", "feat/core"),
         ("feat/foo", "develop"),
         ("main", "main"),
         ("feature/foo", "main"),
@@ -201,63 +181,40 @@ def test_ci_rejects_wrong_target_and_unsupported_refs(source, target):
         "docs/foo",
         "test/foo",
         "refactor/foo",
-        "feat/ui-polish-a",
-        "feat/jobs-ranking-d",
+        "feat/ui-polish",
+        "feat/jobs-ranking",
         "fix/nested/topic",
     ],
 )
 @pytest.mark.parametrize("target", ["main", ""])
-def test_maintenance_branches_pass_without_owner_suffix(source, target):
+def test_maintenance_branches_pass_without_special_suffix(source, target):
     from scripts.check_scope import ci_gate
 
     assert ci_gate(source, target) == ""
 
 
-@pytest.mark.parametrize("source", ["feat/intelligence-d", "feat/diagnosis-reliability-d"])
-@pytest.mark.parametrize(
-    "path, expected",
-    [
-        ("backend/modules/diagnosis/client.py", 0),
-        ("backend/modules/jobs/public.py", 0),
-        ("backend/modules/resume/public.py", 1),
-        (".github/workflows/core.yml", 1),
-    ],
-)
-def test_new_d_branches_keep_same_scope(monkeypatch, source, path, expected):
-    from scripts import check_scope
-
-    monkeypatch.setattr(check_scope.subprocess, "check_output", lambda *a, **k: source + "\n")
-    monkeypatch.setattr(sys, "argv", ["check_scope", "D", "--base", "origin/main"])
-    monkeypatch.setattr(
-        check_scope.subprocess,
-        "run",
-        lambda *args, **kwargs: types.SimpleNamespace(returncode=0, stdout=(path + "\0").encode()),
-    )
-    assert check_scope.main() == expected
-
-
-@pytest.mark.parametrize("source", ["main", "chore/foo", "feat/jobs-ranking-d"])
+@pytest.mark.parametrize("source", ["main", "chore/foo", "feat/jobs-ranking"])
 def test_ci_contract_cli_checks_all_modules(monkeypatch, source):
-    from scripts import check_member
+    from scripts import check_modules
 
     monkeypatch.setenv("GITHUB_REF_NAME", source)
     calls = []
     monkeypatch.setattr(
-        check_member, "module_tests_exist", lambda key: calls.append(("tests", key))
+        check_modules, "module_tests_exist", lambda key: calls.append(("tests", key))
     )
-    monkeypatch.setattr(check_member, "run_probe", lambda key, args: calls.append(("probe", key)))
-    assert check_member.main(["--ci"]) == 0
+    monkeypatch.setattr(check_modules, "run_probe", lambda key, args: calls.append(("probe", key)))
+    assert check_modules.main(["--ci"]) == 0
     assert calls == [(kind, key) for key in MODULES for kind in ("tests", "probe")]
 
 
-def test_main_push_does_not_require_owner():
+def test_main_push_passes_branch_check():
     from scripts.check_scope import ci_gate
 
     assert ci_gate("main", "") == ""
 
 
 def test_contract_cli_does_not_skip_missing_modules(monkeypatch):
-    from scripts import check_member
+    from scripts import check_modules
 
     calls = []
 
@@ -265,82 +222,18 @@ def test_contract_cli_does_not_skip_missing_modules(monkeypatch):
         calls.append(key)
         raise CheckFailure("缺少模块测试")
 
-    monkeypatch.setattr(check_member, "module_tests_exist", missing)
+    monkeypatch.setattr(check_modules, "module_tests_exist", missing)
     with pytest.raises(CheckFailure, match="缺少"):
-        check_member.main(["--ci"])
+        check_modules.main(["--ci"])
     assert calls == ["resume"]
 
 
-def test_owner_mapping_covers_current_modules():
-    from scripts.member_specs import BRANCHES, OWNER_MODULES
-
-    assert BRANCHES == {"A": "feat/core-a", "D": "feat/intelligence-d"}
-    assert OWNER_MODULES == {
-        "A": ("resume", "analytics"),
-        "D": ("jobs", "diagnosis"),
-    }
+def test_module_registry_covers_runtime_services():
+    config = Settings(_env_file=None)
     assert set(MODULES) == {"resume", "jobs", "diagnosis", "analytics"}
-
-
-@pytest.mark.parametrize(
-    "path, expected",
-    [
-        ("frontend/src/app.js", 0),
-        ("frontend/index.html", 0),
-        ("docs/ui/design.md", 0),
-        ("docs/frontend-integration.md", 0),
-        ("docs/integration_requests/D-ui-refresh.md", 0),
-        ("backend/modules/jobs/public.py", 1),
-        ("backend/modules/diagnosis/client.py", 1),
-        ("backend/models/entities.py", 1),
-        ("docs/api-contract.md", 1),
-        ("docs/postgres.md", 1),
-        ("docs/team-rules.md", 1),
-        (".github/workflows/core.yml", 1),
-        ("frontend/.env", 1),
-    ],
-)
-def test_ui_branch_has_separate_scope(monkeypatch, path, expected):
-    from scripts import check_scope
-
-    monkeypatch.setattr(
-        check_scope.subprocess, "check_output", lambda *a, **k: "feat/ui-refresh-d\n"
-    )
-    monkeypatch.setattr(sys, "argv", ["check_scope", "D", "--base", "origin/main"])
-    monkeypatch.setattr(
-        check_scope.subprocess,
-        "run",
-        lambda *args, **kwargs: types.SimpleNamespace(returncode=0, stdout=(path + "\0").encode()),
-    )
-    assert check_scope.main() == expected
-
-
-def test_ui_branch_preserves_all_contract_gates():
-    assert ci_modules() == list(MODULES)
-    assert not allowed_path("D", "frontend/src/app.js", "feat/intelligence-d")
-
-
-def test_legacy_ui_branch_can_target_main():
-    from scripts.check_scope import ci_gate
-
-    assert ci_gate("feat/ui-refresh-d", "main") == ""
-
-
-@pytest.mark.parametrize("source", ["feat/intelligence-d", "feat/diagnosis-llm-d"])
-@pytest.mark.parametrize(
-    "path, expected", [("backend/modules/diagnosis/client.py", 0), ("backend/core/config.py", 1)]
-)
-def test_d_branches_keep_same_scope(monkeypatch, source, path, expected):
-    from scripts import check_scope
-
-    monkeypatch.setattr(check_scope.subprocess, "check_output", lambda *a, **k: source + "\n")
-    monkeypatch.setattr(sys, "argv", ["check_scope", "D", "--base", "origin/main"])
-    monkeypatch.setattr(
-        check_scope.subprocess,
-        "run",
-        lambda *args, **kwargs: types.SimpleNamespace(returncode=0, stdout=(path + "\0").encode()),
-    )
-    assert check_scope.main() == expected
+    for name, spec in MODULES.items():
+        assert spec.entrypoint == type(config).model_fields[f"{name}_provider"].default
+        assert spec.tests == f"tests/{name}"
 
 
 @pytest.mark.parametrize("invalid", ["async", "signature", "noncallable"])
@@ -392,24 +285,37 @@ def test_ci_checks_all_tracked_files_without_old_base(monkeypatch, tmp_path, sou
 
 
 @pytest.mark.parametrize(
-    "path", [".env", "nested/.env", "nested/__pycache__/cache", "nested/a.pyc", "data/local.db"]
+    "path",
+    [
+        ".env",
+        "nested/.env",
+        "nested/__pycache__/cache",
+        "nested/a.pyc",
+        "data/local.db",
+        ".runtime/ai-settings.json",
+        "copy/ai-settings.json",
+        "data/local.db-shm",
+        "data/local.db-wal",
+        "data/local.sqlite",
+        "data/local.sqlite3",
+        ".runtime/cache",
+    ],
 )
-@pytest.mark.parametrize("owner", [None, "D"])
-def test_delivery_prohibitions_apply_without_owner(path, owner):
-    assert any("不应交付" in error for error in violations(owner, [path]))
+def test_delivery_prohibitions_apply(path):
+    assert any("不应交付" in error for error in violations([path]))
 
 
-def test_delivery_size_limit_applies_without_owner(monkeypatch, tmp_path):
+def test_delivery_size_limit_applies(monkeypatch, tmp_path):
     from scripts import check_scope
 
     monkeypatch.setattr(check_scope, "ROOT", tmp_path)
     path = tmp_path / "large.txt"
     with path.open("wb") as stream:
         stream.truncate(5 * 1024 * 1024)
-    assert violations(None, [path.name]) == []
+    assert violations([path.name]) == []
     with path.open("ab") as stream:
         stream.write(b"x")
-    assert any("5 MiB" in error for error in violations(None, [path.name]))
+    assert any("5 MiB" in error for error in violations([path.name]))
 
 
 def test_ci_git_failure_is_not_success(monkeypatch):

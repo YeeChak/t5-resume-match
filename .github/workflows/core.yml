@@ -28,13 +28,13 @@ jobs:
       - run: uv sync --locked
       - run: npm --prefix frontend ci
       - run: npm --prefix frontend run build
-      - name: Check maintenance branch and delivery files
+      - name: Check branch and tracked files
         run: uv run --locked python -m scripts.check_scope --ci
       - run: uv run --locked ruff check backend tests scripts examples
       - run: uv run --locked ruff format --check backend tests scripts examples
       - run: uv run --locked pytest -q
       - name: Check required module contracts
-        run: uv run --locked python -m scripts.check_member --ci
+        run: uv run --locked python -m scripts.check_modules --ci
       - run: node scripts/check_frontend.mjs
   postgres:
     runs-on: ubuntu-latest

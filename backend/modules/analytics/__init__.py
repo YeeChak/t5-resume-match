@@ -1,1 +1,1 @@
-"""A-owned source-aware market analysis of persisted job records."""
+"""Source-aware market analysis of persisted job records."""
