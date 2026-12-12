@@ -1,8 +1,8 @@
-# D：真实 PostgreSQL + 模型 holdout 验收
+# 真实 PostgreSQL + 模型 holdout 验收
 
 PostgreSQL 17.6；pgvector 0.8.1；空间 `t5-clauses-21680062d52141defa7076a845559b33f8a0a5bc1f563655`。
 模型 `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2@e8f8c211226b894fcb81acc59f3b34ba3efd5f42|t5-clauses-v2`，384 维 cosine，固定 0.8 keyword + 0.2 semantic，默认 off。
-使用 A 原始 5 JD × 3 简历；简历采用 A 自动解析输出，未经人工确认，未构造金标准。
+使用原始 5 JD × 3 简历；简历采用 自动解析输出，未经人工确认，未构造金标准。
 此批已在此前暴露长度问题；本次是固定算法的集成回归，不是新的独立盲测/生产准确率。
 
 | 文档 | 完整片段数 | source_hash |

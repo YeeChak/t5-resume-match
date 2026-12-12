@@ -1,4 +1,4 @@
-# T5 职业编辑室：桌面视觉与交互重设计
+# Vitae 职业编辑室：桌面视觉与交互重设计
 
 2026-09-10 · `refactor/frontend-product-shell` · React / TypeScript / Vite
 

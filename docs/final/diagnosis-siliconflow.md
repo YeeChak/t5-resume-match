@@ -177,7 +177,7 @@ Resume 保持 Ling3-flash，实现与配置均未修改；未改 `.env`，未增
 ### 结论
 
 **Diagnosis 本轮修复和最终真实验收 PASS。** 最终 provider/model 为
-`SiliconFlow / deepseek-ai/DeepSeek-V4-Flash`。可以进入整个 T5 项目的最终收尾与最终
+`SiliconFlow / deepseek-ai/DeepSeek-V4-Flash`。可以进入Vitae 项目的最终收尾与最终
 门槛核对；这不代表本轮重新验收了所有模块或消除了既有独立质量评估限制。不合并 main。
 
 本轮文件：Diagnosis `schema.py` / `public.py` / `README.md`，4 个 Diagnosis 测试文件，

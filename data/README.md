@@ -1,10 +1,10 @@
-# T5 数据资产（JD / 简历 / 人工 baseline）
+# Vitae 数据资产与人工基准
 
-本目录是 T5「AI 简历诊断与岗位匹配系统」的统一数据资产目录，服务课程明确的四项要求：5+ 真实 JD、3+ 学生简历、表达/技能差距分析、Level 3 市场分析（技能词云 / 薪资分布 / 技能要求分布）。
+本目录收录招聘信息、合成简历、独立留出集和人工标注。运行时数据库与评测样本分开维护，默认启动不会自动导入这些材料。
 
-数据由 A 维护；D 按交接文档使用：[D 数据交接](../docs/integration_requests/D-data-handoff.md)。
+实验目标和结果见[评测记录](../docs/research/README.md)。
 
-2026-09-08 另建 [独立 holdout](holdout/2026-09-08/README.md)：5 个新真实 JD + 3 份公开学生时期简历，保留来源/固定版本/许可与去标识化说明，不参与原 D 词表调整。以下 30 JD / 10 合成简历与 40 配对统计仍仅指原数据集；公开历史学生履历不改标为本班学生授权样本。
+2026-09-08 另建 [独立 holdout](holdout/2026-09-08/README.md)：5 个新真实 JD + 3 份公开学生时期简历，保留来源/固定版本/许可与去标识化说明，不参与原词表调整。以下 30 JD / 10 合成简历与 40 配对统计仍仅指原数据集；公开历史学生履历按原始授权范围使用。
 
 ## 目录结构
 
@@ -52,8 +52,8 @@ data/
 ### source_type 定义
 
 - `real_web`：从无需登录的公开页面采集的真实岗位 JD，附 `source_url`。采集遵守：不绕过登录/验证码/访问控制、不限速高并发爬取、单页少量请求、被拦来源立即停止（见采集日志）。
-- `course`：课程/教学材料提供的样本（当前为空，若有将标记于此）。
-- `synthetic`：参照真实 JD 结构人工编写的演示数据，**不是在招岗位**，用于补足 Level 3 图表所需样本量；`source_url=null`，`company` 为虚构占位。
+- `course`：旧版来源分类，界面显示为“历史样本”，不视为真实采样。
+- `synthetic`：参照真实 JD 结构人工编写的演示数据，**不是在招岗位**，用于补足 市场图表所需样本量；`source_url=null`，`company` 为虚构占位。
 
 ### 薪资口径
 
@@ -87,7 +87,7 @@ data/
 删除：姓名、手机号、邮箱、学号、身份证、详细住址、社交账号、个人主页、头像/照片及其他直接身份标识。
 泛化：具体公司名→`某互联网公司`类；具体学校名→`某高校`；独特项目/竞赛名→通用描述；任何"学校+公司+竞赛+项目"组合仍可定位个人时继续泛化。
 仓库不保存可反查身份的 `source_url`；来源审计信息只放本地 gitignored 文件。
-本目录 `resumes/` 下 10 份简历全部为 `synthetic`（由 A 构造的演示数据，resume-06~10 为 2026-09-07 第二批）。另见 holdout 中 3 份公开学生时期履历；若采集组员本人的当前简历仍须获得授权并脱敏，不得以 synthetic 冒充。
+本目录 `resumes/` 下 10 份简历全部为 `synthetic`（人工构造的演示数据，resume-06~10 为 2026-09-07 第二批）。另见 holdout 中 3 份公开学生时期履历；若采集个人的当前简历仍须获得授权并脱敏，不得以 synthetic 冒充。
 
 ### 简历样本构成（10 份）
 
@@ -121,7 +121,7 @@ data/
 
 JSON 中 `reviewer` 位于文件顶层，CSV 中每行都带 `reviewer` 列；`pair_id` 第一轮为 `baseline-NN`，第二轮为 `baseline-r2-NN`，两轮不重号。核心 JD / 简历 ID 写在各文件的 `core_jd_ids` / `core_resume_ids`，`scripts/validate_data.py` 据此校验网格完整性（组数必须等于两者乘积，且实际用到的 ID 集合必须与声明一致）。
 
-`match_level_manual` 为人工相对判断（`high`/`medium`/`low`），与任何算法分数无关；D 应将其与系统输出对照验证一致性（见交接文档）。
+`match_level_manual` 为人工相对判断（`high`/`medium`/`low`），与任何算法分数无关；可将其与系统输出对照验证一致性。
 
 第二轮中有几组是**为特定失效模式准备的对照样本**，校验时应重点看：
 
@@ -137,24 +137,24 @@ JSON 中 `reviewer` 位于文件顶层，CSV 中每行都带 `reviewer` 列；`p
 
 公共契约 `backend/schemas/contracts.py` 当前为 `ResumeData(name, education, skills, experience, raw_text)` / `JDInput(title, company, jd_text)` / `JDData(+skills)`。本目录数据文件字段更丰富，**本次不改公共接口**；后续公共层可能需要支持的字段（由数据使用方按集成请求提出）：
 
-- JD：`salary_min/max/unit`（Level 3 必需）、`location`、`source_type`/`source_name`/`source_url`、`skills_manual`/`tools_manual`
+- JD：`salary_min/max/unit`（市场统计使用）、`location`、`source_type`/`source_name`/`source_url`、`skills_manual`/`tools_manual`
 - Resume：`experiences/projects/languages/certificates` 结构化字段、`anonymized` 标记
 
 ## PostgreSQL/pgvector 入库映射（设计，不硬编码向量维度）
 
 | 数据 | 普通列 | JSON/JSONB | 向量（pgvector） |
 |---|---|---|---|
-| JD | `id, title, company, location, salary_min, salary_max, source_type, collected_at` | `raw_text`(text), `skills_manual`(text[]/jsonb), `tools_manual`, `salary_raw`, `notes` | JD 文本 embedding，**维度/模型/距离由 D 明确后落列**（当前不建列） |
+| JD | `id, title, company, location, salary_min, salary_max, source_type, collected_at` | `raw_text`(text), `skills_manual`(text[]/jsonb), `tools_manual`, `salary_raw`, `notes` | JD 文本 embedding，**维度/模型/距离由向量模型配置明确后落列**（当前不建列） |
 | Resume | `id, source_type, anonymized, created_at` | `raw_text_anonymized`(text), `education/experiences/projects/skills/languages/certificates`(jsonb) | 简历文本 embedding，同上 |
 | baseline | `resume_id, jd_id, match_level` | 各 gap 字段(jsonb) | 无 |
 
-统计/分析（词云、薪资分布、技能要求分布）直接对 `skills_manual`、`salary_min/max`、`category` 做聚合，不需要向量。embedding 落库在 D 给出维度后按集成请求实现。
+统计/分析（词云、薪资分布、技能要求分布）直接对 `skills_manual`、`salary_min/max`、`category` 做聚合，不需要向量。实际存储结构见[数据库指南](../docs/postgres.md)。
 
 ## 数据缺口（如实记录）
 
-- 真实 JD 共 9 份（≥5 达标），但方向不均：数据分析 4、AI算法 2、后端 2、数据产品 1；大数据/数据科学方向**无真实 JD**，由 synthetic 补足样本量，Level 3 图表需按 `source_type` 分层展示。
+- 真实 JD 共 9 份，但方向不均：数据分析 4、AI算法 2、后端 2、数据产品 1；大数据/数据科学方向**无真实 JD**，由 synthetic 补足样本量，市场图表需按 `source_type` 分层展示。
 - 4 份真实 JD（jd-real-06~09）来自公开汇总文章的转写，原文有压缩，保真度说明见各条 `notes` 与采集日志。
-- 原有配对集的学生简历均为 synthetic；2026-09-08 holdout 另有 3 份公开学生时期简历，但尚无独立评测结果。本班学生的授权当前简历仍待采集。**原有简历分析结论仍仅针对合成样本，不能当作真实学生群体的画像。**
+- 原有配对集的学生简历均为 synthetic；2026-09-08 holdout 另有 3 份公开学生时期简历，但尚无独立评测结果。**原有简历分析结论仍仅针对合成样本，不能当作真实学生群体的画像。**
 - 第二轮 baseline 的 5 份核心 JD 全部为 `real_web`，但真实 JD 中无大数据岗，故 resume-09（大数据方向）只能跨方向配对，5 组均为 low；大数据方向的匹配质量需等真实 JD 补采后另建 baseline。
 - 第二轮档位分布 low 19 / medium 5 / high 1，low 占比高是刻意设计（5 份新样本中 2 份为低质量压力样本），不代表真实求职简历的质量分布。
 - 招聘 APP 竞品分析基于公开资料整理，真机体验记录待人工补充（见 `docs/competitor-analysis.md`）。

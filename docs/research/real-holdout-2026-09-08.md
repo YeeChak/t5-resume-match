@@ -1,9 +1,9 @@
-# D：2026-09-08 真实 holdout 执行记录
+# 2026-09-08 真实 holdout 执行记录
 
-> 这是旧 32 片段预算下的失败记录，保留不覆盖。新的完整长文档与 PostgreSQL 对照见 [D-pg-holdout-2026-09-08.md](D-pg-holdout-2026-09-08.md)。
+> 这是旧 32 片段预算下的失败记录，保留不覆盖。新的完整长文档与 PostgreSQL 对照见 [pg-holdout-2026-09-08.md](pg-holdout-2026-09-08.md)。
 
-固定 A 的 5 JD × 3 公开历史学生简历，未裁剪/翻译原文、未调词表、权重或预算。
-简历采用 A 当前 ResumeService 的自动解析结果，尚无人确认及独立人工金标准，不能报告准确率/录用排序质量。
+固定的 5 JD × 3 公开历史学生简历，未裁剪/翻译原文、未调词表、权重或预算。
+简历采用 当前 ResumeService 的自动解析结果，尚无人确认及独立人工金标准，不能报告准确率/录用排序质量。
 真实本地模型两条探针已执行成功；完整文档是否成功单独记录。
 
 空间：`t5-clauses-21680062d52141defa7076a845559b33f8a0a5bc1f563655`；model：`sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2@e8f8c211226b894fcb81acc59f3b34ba3efd5f42|t5-clauses-v2`；384 维 cosine。
@@ -53,4 +53,4 @@
 
 缓存首次生成、再次命中、输入变化重新生成、跨空间隔离均未完成真实数据库验收。
 哈希/空间隔离单元测试不等于持久化缓存验收；不得将本表 keyword fallback 标为 embedding 成功。
-下一步需 A 片段读取/写入与 session 注入契约；长 JD 预算问题另行设计后再用新样本复验。默认保持 off。
+下一步需片段读取/写入与 session 注入契约；长 JD 预算问题另行设计后再用新样本复验。默认保持 off。

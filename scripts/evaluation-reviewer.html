@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>T5 独立 AI 盲评 / LLM-as-a-Judge</title>
+<title>Vitae 独立 AI 盲评 / LLM-as-a-Judge</title>
 <style>body{font:16px/1.65 system-ui;margin:24px auto;max-width:1100px;padding:0 18px;background:#f8f6f0;color:#263328}h1{font-size:28px}button,input,select,textarea{font:inherit;padding:9px;border:1px solid #aab4a8;border-radius:6px}button{background:#285843;color:white;cursor:pointer}textarea{width:96%;min-height:100px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:white;border:1px solid #ddd;padding:18px;max-height:480px;overflow:auto}label{display:block;margin:14px 0}.row{display:flex;gap:18px;flex-wrap:wrap}section{background:#fff;padding:22px;border-radius:12px;margin:20px 0}small{color:#56675c}</style>
-<h1>T5 独立 AI 盲评 / LLM-as-a-Judge</h1><p>请先评分，再查看算法结果。共 3 项解析、15 组匹配、3 组改写。未评分保持空白；不要把缺失分数填成 0。</p>
+<h1>Vitae 独立 AI 盲评 / LLM-as-a-Judge</h1><p>请先评分，再查看算法结果。共 3 项解析、15 组匹配、3 组改写。未评分保持空白；不要把缺失分数填成 0。</p>
 <p>这里不会调用模型、上传简历或发送评分。填写会保存在当前浏览器；结束后请导出 JSON 并交回。来源为公开学生时期履历，真实性未经独立核验；解析结果只是草稿。</p>
 <label>评审模型或任务代号 <input id="reviewer" placeholder="姓名或代号"></label><div class="row"><select id="task"></select><button id="export">导出评分 JSON</button><span id="progress"></span></div>
 <section><h2 id="title"></h2><p id="prompt"></p><details><summary>完整简历原文（先阅读）</summary><pre id="resume"></pre></details><details><summary>岗位原文</summary><pre id="job"></pre></details><h3>待评内容</h3><pre id="candidate"></pre>

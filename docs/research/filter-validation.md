@@ -1,7 +1,7 @@
-# D：否定/意向过滤与扩大评测（2026-09-08）
+# 否定/意向过滤与扩大评测（2026-09-08）
 
 本轮只调整 Jobs 预处理与测试，默认 `T5_JOBS_EMBEDDING=off` 不变。
-同步基线 `ebbe251`，无冲突；不改 A 公共层或数据库。PR #6 仍面向 `feat/core-a`。
+基线 `ebbe251`，仅调整文本过滤与相关测试。
 
 ## 规则与解释
 
@@ -19,7 +19,7 @@ JD 福利/公司介绍句段也不参与语义评分；新解析 JD 的关键词
 新增 **16 组三元对照 / 32 配对**，覆盖同义技能、改写、否定要求、学习意向、近似非等价、福利/公司介绍、中英文。
 同一开发者编写的冻结后新集，不宣称独立人员盲测；原 8 组已是开发回归，单独报告。
 
-[逐例报告](D-filter-evaluation.md) 比较 keyword-only / 原语义增强 / 新过滤增强：
+[逐例报告](filter-evaluation.md) 比较 keyword-only / 原语义增强 / 新过滤增强：
 
 | 样本 | keyword 正确 | 旧增强正确 | 新增强正确 |
 | --- | --- | --- | --- |
@@ -34,20 +34,20 @@ JD 福利/公司介绍句段也不参与语义评分；新解析 JD 的关键词
 ## 回归
 
 完整 pytest **160 passed**（Jobs 67、Diagnosis 44、core 32、Resume 17）；
-Ruff check / format check 通过（60 Python 文件）；前端 **32 passed**；jobs / diagnosis 成员自检通过。
+Ruff check / format check 通过（60 Python 文件）；前端 **32 passed**；jobs / diagnosis 模块自检通过。
 默认测试用替身，真实固定模型评测单独执行，不调用收费 API。
 真实 Edge + 本地模型 + 公共壳预览 smoke 通过：无需 Docker 不进入 JD 技能、正在学习 Kubernetes 不获得语义加分，页面显示过滤/降级与 0 分；
 同时保留组合分解释、错误重试、Mock、390px、XSS/长文本与导航清理检查。
 
-重现真实模型前后对比：沿用 D-embedding-contract.md 中的仓库外可选运行环境，
+重现真实模型前后对比：沿用 ../postgres.md 中的仓库外可选运行环境，
 将入口替换为 `python tests/jobs/evaluate_filter.py`。
 `evaluate_semantic.py` 保留为 v1 历史复现，不用历史数据伪装新算法结果。
 
-## A Vector Port 准备情况
+## 公共层 Vector Port 准备情况
 
 预处理版本升级为 **t5-clauses-v2**，模型、revision、384 维和 cosine 不变。
 现有公共 ports 中尚无 Vector Port；本轮未新增公共接口、表、迁移或数据库访问。
-算法/文本片段与模型适配器已可独立运行；只有 A 公共签名与状态语义确定后才开始缓存接入。
+算法/文本片段与模型适配器已可独立运行；只有公共层公共签名与状态语义确定后才开始缓存接入。
 接入顺序约定：按文档/内容哈希及 model/revision/dimension/preprocessing_version 读缓存，严格核验；
 missing 才本地编码并经公共 port 写回；unavailable 使用本地内存计算，模型也不可用则 keyword-only。
 v1 缓存不得充当 v2 命中；不能仅检查维度。上述是接入计划，尚非已实现的缓存链路。

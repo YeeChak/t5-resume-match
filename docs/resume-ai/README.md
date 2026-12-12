@@ -56,7 +56,7 @@ timeout、429、上游 5xx、401/403、配置、JSON、schema 错误返回固定
 - PostgreSQL 冒烟通过：扩展、迁移、索引、读写、确认简历到真实关键词匹配。
 - [三屏宽主链路报告](browser/offline-flow/browser-report.json)、[边界报告](browser/offline-boundaries/report.json)：1440、1280、390；显式离线 Resume/Diagnosis fixture，覆盖文件、字段保护、保存读取、匹配、优化页、错误重试及原有页面回归，不能作为 AI 质量证据。
 
-测试隔离调整仅针对 Resume 依赖：旧解析用例显式选择 OfflineResumeService；原 Diagnosis 协议验收和 Jobs PostgreSQL 缓存测试的 Resume 前置步骤由公共测试 fixture 隔离，D 文件未修改。单元/集成测试默认禁止未注入的 Resume 网络调用，避免本地 `.env` 影响离线结果。`check_member resume` 默认只检查公开签名，真实调用需 `--live`；数据库冒烟使用确认字段。没有更改 CI 工作流、分支白名单或 D 业务实现。
+测试隔离调整仅针对 Resume 依赖：旧解析用例显式选择 OfflineResumeService；原 Diagnosis 协议验收和 Jobs PostgreSQL 缓存测试的 Resume 前置步骤由公共测试 fixture 隔离，D 文件未修改。单元/集成测试默认禁止未注入的 Resume 网络调用，避免本地 `.env` 影响离线结果。`check_modules resume` 默认只检查公开签名，真实调用需 `--live`；数据库冒烟使用确认字段。没有更改 CI 工作流、分支白名单或 D 业务实现。
 
 用户已明确授权指定接收方/模型上的五份脱敏纯文本各一次，本次五次已执行完：**旧实现 0/5 被 Parser 接受，全部被事实守卫拒绝，真实质量验收未通过**。发现技能分组/复合表达误拒、“执行计划”误判为学习计划，以及项目技术遗漏。见 [实际评测记录](evaluation-results.md) 和 [统计](one-shot-results.json)。本轮新增脱敏预检回归 1 项通过，Ruff 通过；没有追加模型请求，未执行会增加调用次数的浏览器实时链路。本次授权已用完。
 

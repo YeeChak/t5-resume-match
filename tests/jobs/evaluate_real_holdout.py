@@ -1,4 +1,4 @@
-"""Unmodified A holdout, actual parser outputs; no gold labels or quality claims."""
+"""Unmodified holdout, actual parser outputs; no gold labels or quality claims."""
 
 import json
 from pathlib import Path
@@ -39,10 +39,10 @@ def main():
             )
         )
     lines = [
-        "# D：2026-09-08 真实 holdout 执行记录",
+        "# 2026-09-08 真实 holdout 执行记录",
         "",
-        "固定 A 的 5 JD × 3 公开历史学生简历，未裁剪/翻译原文、未调词表、权重或预算。",
-        "简历采用 A 当前 ResumeService 的自动解析结果，尚无人确认及独立人工金标准，不能报告准确率/录用排序质量。",
+        "固定的 5 JD × 3 公开历史学生简历，未裁剪/翻译原文、未调词表、权重或预算。",
+        "简历采用 当前 ResumeService 的自动解析结果，尚无人确认及独立人工金标准，不能报告准确率/录用排序质量。",
         "真实本地模型两条探针已执行成功；完整文档是否成功单独记录。",
         "",
         f"空间：`{vector_space().id}`；model：`{vector_space().model}`；384 维 cosine。",
@@ -94,10 +94,10 @@ def main():
         "",
         "缓存首次生成、再次命中、输入变化重新生成、跨空间隔离均未完成真实数据库验收。",
         "哈希/空间隔离单元测试不等于持久化缓存验收；不得将本表 keyword fallback 标为 embedding 成功。",
-        "下一步需 A 片段读取/写入与 session 注入契约；长 JD 预算问题另行设计后再用新样本复验。默认保持 off。",
+        "下一步需片段读取/写入与 session 注入契约；长 JD 预算问题另行设计后再用新样本复验。默认保持 off。",
         "",
     ]
-    target = root / "docs/integration_requests/D-real-holdout-2026-09-08.md"
+    target = root / "docs/research/real-holdout-2026-09-08.md"
     target.write_text("\n".join(lines), encoding="utf-8")
     print("Wrote", target)
 

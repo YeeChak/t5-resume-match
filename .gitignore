@@ -11,10 +11,13 @@ frontend/dist/
 *.zip
 # Keep local demo databases out; data assets (jd/resumes/baselines) are versioned.
 data/*.db
+data/*.db-shm
+data/*.db-wal
+data/*.sqlite
+data/*.sqlite3
 .verification/
-# Local course materials remain on disk; not application source.
+# Local notes and editor instructions.
 doc/
-# Each member keeps their own role instructions locally.
 /AGENTS.md
 
 # Local external API cache; never bundle job content or transient state.

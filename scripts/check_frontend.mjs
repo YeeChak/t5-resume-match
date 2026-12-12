@@ -1,4 +1,4 @@
-// Run both the shared frontend tests and member-owned *.test.mjs tests.
+// Run both the shared frontend tests and module-specific *.test.mjs tests.
 import { readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";

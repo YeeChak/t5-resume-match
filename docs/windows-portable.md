@@ -1,5 +1,7 @@
 # Windows 便携版验证
 
+当前构建命令、运行入口和恢复步骤见[Windows 交付](developer-guide.md#windows-交付)及[运行维护](operations.md)。当前产物为 `dist/Vitae/Vitae.exe`，下方早期文件名和体积仅是历史记录。
+
 当前 React/Vite 迁移后的构建与运行验证见 [产品前端迁移记录](frontend-product-shell.md)。当前脚本先构建前端，只打包 `frontend/dist`，最终用户仍无需 Node.js；以下保留最初便携版的历史事实。
 
 2026-09-09，从最新 `origin/main` 的 `83608917b60194e7f0d20bb414ede7b91fd23058`
@@ -25,7 +27,7 @@
 | 项目 | 两个位置的结果 |
 | --- | --- |
 | EXE 启动 | 成功；工作目录设为 EXE 的父目录之外 |
-| 运行依赖 | PATH 仅保留 Windows System32，移除 Python/T5/DeepSeek 环境覆盖；不调用 Python、uv、Git、Node |
+| 运行依赖 | PATH 仅保留 Windows System32，移除 Python/Vitae/DeepSeek 环境覆盖；不调用 Python、uv、Git、Node |
 | `/health` / `/ready` | 200 / 200 |
 | `/` / `/assets/app.js` / `/demo/sample.json` | 全部 200 |
 | 四模块 | resume、jobs、diagnosis、analytics 的 `is_mock` 全为 false |
@@ -34,7 +36,7 @@
 | Diagnosis worker | EXE 私有管道请求本地不可用端口，返回结构化连接/超时错误，无递归启动服务器 |
 
 监听实测为 `127.0.0.1:8000`。launcher 在 Uvicorn lifespan 完成并绑定 socket 后打开默认浏览器。
-浏览器插件因安装文件缺失无法连接，改用本机 Edge 无头验证迁移版：页面标题 `T5 · 简历与岗位`、
+浏览器插件因安装文件缺失无法连接，改用本机 Edge 无头验证迁移版：页面标题 `Vitae · 简历与岗位`、
 导航可见、HTTP 200、无 JavaScript pageerror，截图保存在本地 `.verification/portable-frontend.png`。
 
 测试占位 key 与空测试库均从交付目录清理；没有使用或打包真实 Key。本轮不发起付费 AI 调用，

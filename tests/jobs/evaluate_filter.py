@@ -14,7 +14,7 @@ def main():
     provider = LocalMiniLM()
     service = JobsService(embedding=provider, semantic_weight=0.2)
     lines = [
-        "# D 否定/意向过滤：真实模型前后对照",
+        "# 否定/意向过滤：真实模型前后对照",
         "",
         "模型、revision、384 维 cosine、0.2 权重保持不变。旧算法按原 chunks + compare 重现，不读取旧分数充当新结果。",
         f"新预处理 `{PREPROCESSING_VERSION}`；规则在新样本编写前冻结，Git blob e0372303e0ffe8f242cc31947a91ebe891b47c15。",
@@ -77,9 +77,7 @@ def main():
         "默认 off；未验证真实 pgvector。以上为固定样本判断正确率，不是生产准确率或统计显著性证明。",
         "",
     ]
-    (root / "docs/integration_requests/D-filter-evaluation.md").write_text(
-        "\n".join(lines), encoding="utf-8"
-    )
+    (root / "docs/research/filter-evaluation.md").write_text("\n".join(lines), encoding="utf-8")
     print(json.dumps(totals, ensure_ascii=False))
 
 

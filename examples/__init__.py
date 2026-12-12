@@ -1,1 +1,1 @@
-"""A-owned teaching fixtures; never a real business implementation."""
+"""Offline example fixtures; never a real business implementation."""

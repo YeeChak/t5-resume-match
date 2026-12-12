@@ -1,4 +1,4 @@
-# T5 视觉系统调整
+# Vitae 视觉系统调整
 
 本页保留上一轮视觉调整记录；后续已根据用户提供的七张参考图重构，最新实现与验证见 [参考图重构记录](frontend-image-reference-rebuild.md)。
 

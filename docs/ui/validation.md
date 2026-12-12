@@ -22,7 +22,7 @@
 | `node scripts/check_frontend.mjs` | 57 passed，包含所有模块 controller、公共流程、语法检查及新增跨页结果/文本对照测试 |
 | `uv run --locked pytest -q` | 396 passed，真实 PostgreSQL 17.6 / pgvector 0.8.1 环境，无 skip |
 | Ruff check / format check | 全部通过，91 Python 文件格式通过；仓库没有独立 ESLint 配置，前端 lint 口径为既有 JS syntax gate |
-| `python -m scripts.check_member --ci` | UI 分支四模块公共接口检查通过；Diagnosis 显式离线，不调用收费 API |
+| `python -m scripts.check_modules --ci` | UI 分支四模块公共接口检查通过；Diagnosis 显式离线，不调用收费 API |
 | `node frontend/tests/ui-smoke.cjs` | 完整主流程、1440px/390px 五页、错误/空态/加载/重试、XSS 与术语检查通过 |
 
 浏览器使用既有 `tests.core.product_browser_server --market-supplement`，隔离 PostgreSQL schema；没有修改后端测试服务器。

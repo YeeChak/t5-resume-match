@@ -70,7 +70,7 @@ def evaluate():
         "这些差异应由样本审查指导下一阶段，不从人工 baseline 直接生成固定输出。",
         "",
     ]
-    target = root / "docs/integration_requests/D-keyword-evaluation.md"
+    target = root / "docs/research/keyword-evaluation.md"
     target.write_text("\n".join(lines), encoding="utf-8")
     print(f"Evaluated {len(jobs)} JDs and {count} pairs -> {target.name}")
 

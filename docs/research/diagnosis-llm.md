@@ -1,8 +1,8 @@
-# D：多协议 Diagnosis LLM 层与验收（2026-09-08）
+# 多协议 Diagnosis LLM 层与验收（2026-09-08）
 
 ## 范围与接入
 
-分支 feat/diagnosis-llm-d 从 origin/feat/core-a ee98378 创建。用户明确要求本阶段新分支，取代本地旧分支约定；未修改 feat/intelligence-d 或 PR #6。
+历史验证基线 `ee98378`。当前模型分配方式见[配置说明](../ai-settings.md)。
 DiagnosisService 仅调用 LLMClient.complete(messages)；create_client 根据协议装载三个 adapter，共享 HTTP、大小限制、错误和安全 metrics。未修改公共 DiagnosisResult、Provider 注册、数据库、Jobs/Embedding、前端、根依赖或 CI。
 
 保留严格 JSON/schema、original 原文片段验证、改写数字保护、STAR 待补充标记、JD 建议边界、有限重试、成功结果 TTL/LRU 缓存和并发合并。数字保护不能证明全部语义真实，仍需人工核实。
@@ -81,13 +81,11 @@ DeepSeek 官方默认保留 none 策略；其他未设置时不发送。没有�
 
 用户随后授权独立探测：同一 endpoint 单次 reasoning_effort=low 请求返回有效简单 JSON，2.703 秒，input 20/output 128，无重试。未修改生产 adapter、.env 或 capability 白名单。[百炼 GLM 文档](https://www.alibabacloud.com/help/zh/model-studio/glm)描述支持 reasoning_effort，但 HTTP 接受参数不能证明档位效果，未测试全部档位；custom 生产默认仍省略。
 
-## 回归与 A 集成请求
+## 回归记录
 
 - 全量 Python：352 passed，真实 PostgreSQL 17.6/pgvector 0.8.1 环境，无 skip，包含 Jobs/Embedding/事务/缓存回归。
 - Diagnosis：149 passed（保留旧 44 项，新增 105 项），包含三协议请求/响应、错误、URL、兼容、事实/缓存和 fake 全链路。
 - 前端：33 passed；Ruff check 与 format check 通过（81 Python 文件）。
-- diagnosis/jobs 成员自检通过；单独无 PG 环境的成员命令会 skip 数据库用例，以上全量 PG 回归已实际覆盖。
+- diagnosis/jobs 模块自检通过；单独无 PG 环境的模块命令会 skip 数据库用例，以上全量 PG 回归已实际覆盖。
 - Edge 浏览器 Mock smoke：示例流程、STAR、XSS 文本显示、390px 布局、失败恢复通过；浏览器不是收费 API 验收证据，真实工作流通过公共 HTTP TestClient 完成。
 - 两个既有 FastAPI/Starlette 依赖弃用警告未改公共依赖。
-
-**A 需处理新分支 CI allowlist**：scripts/member_specs.py 的 D 分支仍固定 feat/intelligence-d，check_scope --ci 对本次用户指定 feat/diagnosis-llm-d 明确失败；workflow push trigger 也仅列旧分支。请 A 将本次 D 新分支纳入允许集，保留 D 路径约束及 base=feat/core-a 检查，不放宽测试。D 未修改公共 scripts/CI，也不伪报该 CI 门禁已通过。除此之外无需新公共 Schema/API/数据库集成。

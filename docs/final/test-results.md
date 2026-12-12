@@ -11,7 +11,7 @@ Analytics/PG 产品定向 14 passed；Ruff check 与 format --check（109 文件
 
 ## PR #7
 
-D 准确源 SHA `35b1301c9389b7a68dbbaefe28292870113d645d`，合入 A 为 `0b175f0b73071b648012f32257e51cdaf9524c78`。PR 改动限定 Diagnosis 与 D 测试/记录；A 在集成前完成确认字段序列化和诊断超时适配，并以 PR 更新分支同步给 D。没有合 main。
+源提交 SHA `35b1301c9389b7a68dbbaefe28292870113d645d`，合并后为 `0b175f0b73071b648012f32257e51cdaf9524c78`。PR 改动限定 Diagnosis 与 D 测试/记录；A 在集成前完成确认字段序列化和诊断超时适配，并以 PR 更新分支同步给 D。没有合 main。
 
 - GitHub push/PR 共 10 项检查 SUCCESS。
 - 准确 D 源的独立工作目录：真实 PostgreSQL 下 Python 378 passed、0 skipped，前端 54 passed；Ruff、pgvector smoke 通过。

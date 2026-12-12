@@ -1,8 +1,8 @@
-# T5 最终 UI Polish
+# Vitae 最终 UI Polish
 
 > 本文记录 `a98f7b5` 的样式阶段。后续用户任务流程与文件导入实现、当前测试和对比见 [简历导入与求职主流程](task-flow.md)。下述“仅前端”“不改控制器”等边界只适用于该历史阶段。
 
-2026-09-09，A 在准确基线 `ac79807846b2ec928aba0d77e439e8ff676d81b1` 上创建 `feat/ui-polish-a`。本轮仅修改 `frontend/**` 与 `docs/ui/**`，提交后通过 PR 指向 `feat/core-a`，不自动合并。没有修改最终系统验收结论。
+2026-09-09，在准确基线 `ac79807846b2ec928aba0d77e439e8ff676d81b1` 上创建 `feat/ui-polish-a`。本轮仅修改 `frontend/**` 与 `docs/ui/**`，提交后通过 PR 指向 `feat/core-a`，不自动合并。没有修改最终系统验收结论。
 
 ## 结果与设计取舍
 
@@ -50,42 +50,3 @@
 | `git diff --check` | 通过 |
 
 已实际查看五页桌面、1280 和移动截图，重点复查简历首屏、匹配焦点、建议对照、加载/错误页。主操作明确，表单空白减少，文字说明降级，移动端可完成主流程；长文本保留可编辑与滚动空间，没有整页横向溢出。
-
-## 尚未解决的范围外事项
-
-当前 `scripts.check_scope --ci` 明确拒绝 `feat/ui-polish-a`，原因是既有分支白名单没有本次用户指定的分支；不是前端路径越界。既有 push 触发分支也未列出本分支。已真实执行并记录失败，未改 CI、`member_specs` 或 scope 脚本，也未用其他分支名伪造通过。PR 检查需要在另行授权的公共 CI 适配中处理。仓库没有独立前端 ESLint，既有前端静态检查口径是 JS syntax gate。
-
-另存新版本后，历史下拉框保留原先选择是基线已有行为；本轮通过 POST 响应新 ID、历史选项、刷新重读验证实际另存，不越界更改版本选择逻辑。
-
-未重跑 clean install、AI 质量评估或修改最终验收报告。本轮 UI 证据不能替代这些已有独立结论。
-
-## 截图与报告
-
-| 页面 | 1440 修改前 → 后 | 1280 修改前 → 后 | 390 修改前 → 后 |
-| --- | --- | --- | --- |
-| 我的简历 | [前](polish/before/resume-1440.png) / [后](polish/after/resume-1440.png) | [前](polish/before/resume-1280.png) / [后](polish/after/resume-1280.png) | [前](polish/before/resume-390.png) / [后](polish/after/resume-390.png) |
-| 目标岗位 | [前](polish/before/jobs-1440.png) / [后](polish/after/jobs-1440.png) | [前](polish/before/jobs-1280.png) / [后](polish/after/jobs-1280.png) | [前](polish/before/jobs-390.png) / [后](polish/after/jobs-390.png) |
-| 匹配分析 | [前](polish/before/matching-1440.png) / [后](polish/after/matching-1440.png) | [前](polish/before/matching-1280.png) / [后](polish/after/matching-1280.png) | [前](polish/before/matching-390.png) / [后](polish/after/matching-390.png) |
-| 简历优化 | [前](polish/before/diagnosis-1440.png) / [后](polish/after/diagnosis-1440.png) | [前](polish/before/diagnosis-1280.png) / [后](polish/after/diagnosis-1280.png) | [前](polish/before/diagnosis-390.png) / [后](polish/after/diagnosis-390.png) |
-| 市场洞察 | [前](polish/before/analytics-1440.png) / [后](polish/after/analytics-1440.png) | [前](polish/before/analytics-1280.png) / [后](polish/after/analytics-1280.png) | [前](polish/before/analytics-390.png) / [后](polish/after/analytics-390.png) |
-
-[空白简历前](polish/before/resume-empty-1440.png) / [后](polish/after/resume-empty-1440.png)；[AI 加载](polish/after/diagnosis-loading.png) / [失败重试](polish/after/diagnosis-error.png)。
-
-[基线报告](polish/before/browser-report.json)、[桌面主流程报告](polish/after/browser-report.json)、[移动主流程报告](polish/mobile-report.json)、[专项边界报告](polish/boundaries-report.json)。移动主流程的原始截图路径指向本机 `.verification/ui-polish-mobile`；上述提交截图均来自桌面主流程最后逐页切换三种宽度的记录。
-
-## 复验
-
-在隔离测试服务中运行，避免向个人数据库写入合成记录。浏览器依赖仍使用已有独立 Playwright 环境，不加入应用依赖。
-
-```powershell
-. ./scripts/local_postgres.ps1 -Action Start
-./.venv/Scripts/python.exe -m tests.core.product_browser_server --market-supplement
-# 另一个终端；NODE_PATH 指向本机既有 Playwright 安装位置
-$env:NODE_PATH = Join-Path (Get-Location) '.verification/browser/node_modules'
-node scripts/check_frontend.mjs
-node frontend/tests/ui-smoke.cjs
-$env:T5_SMOKE_WIDTH = '390'
-$env:T5_SMOKE_OUT = '.verification/ui-polish-mobile'
-node frontend/tests/ui-smoke.cjs
-node frontend/tests/polish-smoke.cjs
-```
