@@ -13,7 +13,7 @@ async function shot(page,name) {
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no page overflow');
  await page.screenshot({path:path.join(out,name+'.png'),fullPage:true,animations:'disabled'});
 }
-(async()=>{const browser=await chromium.launch({channel:'msedge',headless:true});
+(async()=>{const browser=await chromium.launch(require('./browser-options.cjs'));
 try {for(const width of widths){
  const page=await browser.newPage({viewport:{width,height:height(width)}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
  const experiences=Array.from({length:5},(_,i)=>`项目 ${i+1}：使用 Python 与 SQL 整理课程记录，完成数据清理与汇总，并向同学说明结果。负责从原始文件到结果校验的完整流程，保留统计口径与复核记录。`);

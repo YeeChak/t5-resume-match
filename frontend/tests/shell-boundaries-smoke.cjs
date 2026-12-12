@@ -15,7 +15,7 @@ async function shot(page,name) {
   await page.screenshot({path:path.join(out,name+'.png'),fullPage:true,animations:'disabled'});
 }
 (async()=>{
- const browser=await chromium.launch({channel:'msedge',headless:true});
+ const browser=await chromium.launch(require('./browser-options.cjs'));
  try {
   for (const width of viewports.widths) {
    const context=await browser.newContext({viewport:{width,height:viewports.height(width)},permissions:['clipboard-read','clipboard-write']});

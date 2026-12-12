@@ -6,6 +6,28 @@
 
 当前启动模板的四个 provider 均为正式实现；Resume 与 Diagnosis 使用配置的模型，缺少密钥时明确报错，不自动回退 Mock。Resume 支持字段保护、确认、保存和历史读回，前端使用 React + TypeScript。`/ready` 检查数据库与 provider 就绪情况，不保证外部 AI 密钥有效性或输出质量。历史集成结果见验收台账。
 
+## 模块化单体
+
+Vitae 在一个进程中运行，Windows 便携版和源码版共用同一套 HTTP 接口。简历、岗位、匹配与诊断、市场统计各自注册 FastAPI 路由。新增接口放在对应路由模块中，新领域通过 `backend/api/routes.py` 统一挂载。路由只处理请求、响应和依赖注入，数据读取与写入由 core 负责。
+
+```mermaid
+flowchart TD
+    Shell["App.tsx 与工作区状态"] --> Pages["首页与按需加载的业务页"]
+    Pages --> Client["api.ts 与 transport.ts"]
+    Client --> Routers["API 路由与请求依赖"]
+    Routers --> Core["core 应用服务"]
+    Core --> DB["SQLAlchemy 会话"]
+    Core --> Ports["Provider 接口"]
+    Ports --> Features["简历、岗位、诊断、市场分析"]
+```
+
+- `api/dependencies.py` 管理请求级事务。应用服务可以 flush，提交与回滚交给请求边界。联合分析只加载一次简历和岗位，匹配模块拿到独立副本，诊断读取原始确认数据。任一步失败都不保留部分记录。
+- `api/documents.py` 统一处理简历和岗位文档的大小限制、类型校验和流关闭。截图识别仍使用独立的视觉模型配置。
+- `core/analytics.py` 分批读取岗位行，保留稳定排序与全量样本计数。分析接口仍需要完整的入选岗位列表，内存占用随入选数量增长。
+- `frontend/src/core/api.ts` 保留类型化调用入口，`transport.ts` 处理超时、取消和响应解析。页面卸载与单次请求取消均可中断读取。共享草稿保留在页面加载边界外。
+
+运行 `uv run --locked lint-imports --no-cache` 检查四条依赖规则。规则在 `pyproject.toml` 中定义，pytest 会在现有 CI 中执行相同检查。各业务模块不能互相导入，底层代码不能反向导入路由或启动入口，共享 Schema 不依赖实现，路由不能直接导入 ORM 模型。动态加载的 provider 仍须通过模块契约测试。
+
 ## 分层与责任映射
 
 | 路径 | 责任 |
@@ -22,7 +44,7 @@
 | `backend/modules/diagnosis/` | D，已集成诊断实现，custom/openai_chat 真实模型已验证；其他协议有离线测试 |
 | `backend/modules/analytics/` | E，已录入 JD 的来源、技能和分组薪资统计 |
 
-业务目录由成员创建。业务模块可以导入公共 Schema/ports；A 只导入成员发布的公开入口，不导入内部函数。现有标准路由保持稳定，接入模块时替换 provider；需要额外路由时提交集成请求，由 A 挂载到 v1。
+业务目录由成员创建。业务模块可以导入公共 Schema/ports；服务通过公开入口加载；文档提取、解析错误和模型设置仍有专用适配代码。现有标准路由保持稳定，接入模块时替换 provider；需要额外路由时提交集成请求，由 A 挂载到 v1。
 
 前端使用 React + TypeScript + Vite，React Router 管理页面，Context 管理共享选择、草稿与结果；保留并类型化已有 controller 的状态转换。开发时 Vite 代理现有 API，生产时 FastAPI 托管 `frontend/dist`。Windows 构建先运行 npm 安装/构建，只打包静态产物，最终用户无需 Node.js。详见 [前端接入](frontend-integration.md) 和 [迁移验证](frontend-product-shell.md)。前端与后端测试通过不自动代表外部模型质量验收。
 

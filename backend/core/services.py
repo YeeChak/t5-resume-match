@@ -20,6 +20,7 @@ from backend.schemas.contracts import (
     MatchResult,
     PairInput,
     Resume,
+    WorkflowResult,
 )
 
 logger = logging.getLogger(__name__)
@@ -73,7 +74,10 @@ def load_pair(session: Session, pair: PairInput):
 
 
 def matching(session, providers, pair):
-    resume, jd, input_mock = load_pair(session, pair)
+    return _matching(session, providers, pair, *load_pair(session, pair))
+
+
+def _matching(session, providers, pair, resume, jd, input_mock):
     provider = providers["jobs"]
     if callable(getattr(provider.service, "match_with_context", None)):
         result = invoke(
@@ -94,7 +98,10 @@ def matching(session, providers, pair):
 
 
 def diagnosing(session, providers, pair):
-    resume, jd, input_mock = load_pair(session, pair)
+    return _diagnosing(session, providers, pair, *load_pair(session, pair))
+
+
+def _diagnosing(session, providers, pair, resume, jd, input_mock):
     provider = providers["diagnosis"]
     # The saved structured version is the confirmed input. The raw document remains an archive,
     # not a fallback that can restore facts the user removed in the editor.
@@ -155,3 +162,21 @@ def diagnosis_response(row):
         jd_id=row.jd_id,
         **row.payload,
     )
+
+
+def run_workflow(session: Session, providers, pair: PairInput) -> WorkflowResult:
+    """Read once and share the request transaction, isolating mutable provider inputs."""
+    resume, jd, is_mock = load_pair(session, pair)
+    match = _matching(
+        session, providers, pair, resume.model_copy(deep=True), jd.model_copy(deep=True), is_mock
+    )
+    diagnosis = _diagnosing(session, providers, pair, resume, jd, is_mock)
+    return WorkflowResult(match=match_response(match), diagnosis=diagnosis_response(diagnosis))
+
+
+def read_match(db: Session, identifier: str):
+    return match_response(require_row(db, MatchRow, identifier))
+
+
+def read_diagnosis(db: Session, identifier: str):
+    return diagnosis_response(require_row(db, DiagnosisRow, identifier))

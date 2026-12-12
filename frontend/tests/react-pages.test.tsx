@@ -54,7 +54,7 @@ it('previews a job screenshot, allows corrections and saves only after confirmat
   };
   page('/jobs');
   fireEvent.click(await screen.findByRole('button', { name: '添加岗位', exact: true }));
-  const picker = screen.getByLabelText('选择岗位截图');
+  const picker = await screen.findByLabelText('选择岗位截图');
   fireEvent.change(picker, {
     target: { files: [new File(['synthetic-image'], 'job.png', { type: 'image/png' })] },
   });

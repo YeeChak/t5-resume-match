@@ -1,0 +1,44 @@
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+
+const routes = [
+  ['resume', '[data-module="resume"]'],
+  ['resume/history', '.history-page'],
+  ['jobs', '[data-module="jobs"]'],
+  ['jobs/new', '[data-module="jobs-create"]'],
+  ['matching', '[data-module="matching"]'],
+  ['diagnosis', '[data-module="diagnosis"]'],
+  ['analytics', '[data-module="analytics"]'],
+  ['', '[data-module="home"]'],
+];
+
+async function run() {
+  const base = process.env.T5_SMOKE_URL;
+  assert.ok(base, 'Run via product-shell-smoke.cjs routes');
+  const browser = await chromium.launch(require('./browser-options.cjs'));
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const errors = [];
+    const scripts = new Set();
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('response', (response) => {
+      if (response.request().resourceType() !== 'script') return;
+      if (!response.ok()) errors.push(response.url());
+      scripts.add(response.url());
+    });
+    await page.goto(base);
+    await page.locator('[data-module="home"]').waitFor();
+    const initial = scripts.size;
+    for (const [path, selector] of routes) {
+      await page.evaluate((route) => { location.hash = '/' + route; }, path);
+      await page.locator('#module-view ' + selector).waitFor();
+      assert.equal(await page.locator('#primary-navigation [aria-current=page]').count(), 1);
+    }
+    assert.ok(scripts.size > initial, 'Feature scripts should load after the home page');
+    assert.deepEqual(errors, []);
+    console.log('PASS: visited all lazy routes and returned home without script errors.');
+  } finally {
+    await browser.close();
+  }
+}
+run().catch((error) => { console.error(error); process.exitCode = 1; });

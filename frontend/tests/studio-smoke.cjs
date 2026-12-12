@@ -35,7 +35,7 @@ async function parse(page) {
   await page.locator('#resume-parse:enabled').waitFor();
 }
 (async () => {
-  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  const browser = await chromium.launch(require('./browser-options.cjs'));
   try {
     for (const [width, height] of sizes) {
       const page = await browser.newPage({ viewport: { width, height } });

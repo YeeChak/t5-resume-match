@@ -23,7 +23,7 @@ const suggestions = [
 (async () => {
   await post('/api/v1/resumes', { name: 'Synthetic Demo Resume', raw_text: '合成布局测试', education: '计算机科学本科', skills: ['C++', 'Redis'], experience: [original] });
   const job = await post('/api/v1/jobs', { title: 'Synthetic Demo C++ Job', jd_text: '要求 C++、Redis 和网络服务开发经历。', source_type: 'synthetic' });
-  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  const browser = await chromium.launch(require('./browser-options.cjs'));
   try {
     for (const width of [1280, 1440, 1920]) {
       const page = await browser.newPage({ viewport: { width, height: 900 } });

@@ -12,7 +12,7 @@ const raw='姓名：边界验收\n教育背景：本科\n技能：Python、SQL\n
 async function shot(page,name){await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:out+'/'+name+'.png',fullPage:true,animations:'disabled'});}
 async function saved(page){const response=page.waitForResponse(r=>r.url().endsWith('/api/v1/resumes')&&r.request().method()==='POST');await page.locator('#resume-reviewed').check();await page.locator('#resume-save').click();const value=await(await response).json();await page.locator('#resume-next:visible').waitFor();return value;}
 (async()=>{
- const browser=await chromium.launch({channel:'msedge',headless:true});
+ const browser=await chromium.launch(require('./browser-options.cjs'));
  try{
   for(const width of report.widths){
    const page=await browser.newPage({viewport:{width,height:viewports.height(width)}});

@@ -19,7 +19,7 @@ async function layout(page) {
   assert.ok(await page.locator('#module-view .button.primary:visible').count()<=1,'one primary per stage');
 }
 (async()=>{
- const browser=await chromium.launch({channel:'msedge',headless:true});
+ const browser=await chromium.launch(require('./browser-options.cjs'));
  try {
   for(const [index,width] of report.widths.entries()) {
    const page=await browser.newPage({viewport:{width,height:viewports.height(width)}});
