@@ -1,1 +1,1 @@
-"""D-owned AI diagnosis module."""
+"""AI diagnosis module."""

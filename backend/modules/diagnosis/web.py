@@ -1,4 +1,4 @@
-"""Standalone D demo/API. A may mount this app; no shared routes are edited."""
+"""Standalone diagnosis demo independent of the main API."""
 
 from pathlib import Path
 

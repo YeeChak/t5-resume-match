@@ -1,6 +1,6 @@
 # PR #8 UI 集成验收
 
-2026-09-08，A 基线 `41ab5ce8d4a23544a79e601bcacd6aa10d1369b9`，D head `828dc948767e64d28c2b6dc9450bd11162331910`，PR `feat/ui-refresh-d → feat/core-a`。结论：**PASS（UI 集成范围）**，没有发现阻塞合入 A 的问题；不是全系统最终质量 PASS。
+2026-09-08，目标基线 `41ab5ce8d4a23544a79e601bcacd6aa10d1369b9`，源提交 `828dc948767e64d28c2b6dc9450bd11162331910`，PR `feat/ui-refresh-d → feat/core-a`。结论：**PASS（UI 集成范围）**，没有发现阻塞合入 A 的问题；不是全系统最终质量 PASS。
 
 ## 审查结果
 
@@ -22,4 +22,4 @@ A 的 `tests/core/final-live-smoke.cjs` 仅更新折叠入口、按钮定位和�
 
 ## 集成与后续
 
-本记录对应准确 D head；A 适配提交后合入 PR #8，合并 SHA 和 fresh install 结果见 [最终安装记录](fresh-install.md)。main 不自动合并。固定评估的两空 STAR/一失败与两款竞品未体验仍如实保留，不由本次 UI 验收覆盖。
+本记录对应准确 源提交；公共层适配提交后合入 PR #8，合并 SHA 和 fresh install 结果见 [最终安装记录](fresh-install.md)。main 不自动合并。固定评估的两空 STAR/一失败与两款竞品未体验仍如实保留，不由本次 UI 验收覆盖。

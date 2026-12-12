@@ -1,7 +1,7 @@
 # Diagnosis reliability：固定样本的一次复验
 
-2026-09-09；分支 `feat/diagnosis-reliability-d` 从准确基线
-`ac79807846b2ec928aba0d77e439e8ff676d81b1` 新建，目标 `feat/core-a`。
+2026-09-09，验证基线 `ac79807846b2ec928aba0d77e439e8ff676d81b1`。
+
 本轮仅修改 Diagnosis transport/config/retry/observability、Diagnosis 测试与本记录。
 未修改 frontend、公共 schema、Prompt、事实/数字 guard、Jobs/Matching、Resume、Analytics、
 模型名、供应商、Mock/real 语义或失败 fallback。没有改写任何历史质量记录。
@@ -116,18 +116,11 @@ Agent 审閱未发现 STAR 新增公司、掌握技能或成果；这不是人�
 响应头而在读取正文时超时或触发截止时间，保留已知 HTTP status；专门离线断言验证，不追加
 真实模型调用。timeout/retry/Prompt/请求参数不再变化。全部原 data/evaluation 文件哈希保持不变。没有“刷 PASS”，没有把历史失败改写成“已解决”。
 
-## 自动化验证和 A 的最小集成事项
+## 自动化验证
 
 - Diagnosis：203 passed（原 149 项 + 新 54 项）；原测试仅更新明确改变的默认时间/重试分类，
   保留所有旧场景；原格式修复场景改为显式 OUTPUT_RETRIES=1，而非删除测试。
 - 全量 Python（真实 PostgreSQL/pgvector 环境）：450 passed，最终回归 114.31 s，无 skip。
 - Ruff check、format check：通过；94 Python 文件。
-- check_member diagnosis、jobs：均通过（含公共测试）。
+- check_modules diagnosis、jobs：均通过（含公共测试）。
 - `git diff --check` 通过；frontend、Prompt、schema 相对 ac79807 无差异。
-- 本地 D scope 按实际变更检查；远端 CI 分支白名单尚未包含本次用户指定的新分支：
-  `check_scope --ci` 明确失败，而非代码测试失败。**请 A 将 feat/diagnosis-reliability-d 加入
-  scripts/member_specs.py 的 D_BRANCHES，并按需加入 workflow push 分支列表。**
-  本轮没有越界修改公共 scripts/CI，也不使用其他分支名绕过检查。
-
-PR 目标仍为 feat/core-a；提交前 fetch 时 A 基线仍 ac79807，A 的 UI polish 独立分支已前进，
-本轮不合并或覆盖其 frontend。后续由 A 审核 CI 分支接入及部署是否允许 worker 进程。

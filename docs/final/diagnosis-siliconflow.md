@@ -14,7 +14,7 @@
 复用 custom + openai_chat，新增可选 `T5_DIAGNOSIS_JSON_MODE`：true 显式请求
 JSON object；false 关闭；未设置保留旧行为。仅允许用于 openai_chat。
 不新增 HTTP 客户端、SDK、依赖、模型默认值或自动 fallback。
-详见 [模块配置](../../backend/modules/diagnosis/README.md#siliconflow-接入最终候选已验收)。
+详见 [模块配置](../../backend/modules/diagnosis/README.md#siliconflow-历史接入既有验收事实非当前配置)。
 
 ## 首轮离线验证
 
@@ -177,7 +177,7 @@ Resume 保持 Ling3-flash，实现与配置均未修改；未改 `.env`，未增
 ### 结论
 
 **Diagnosis 本轮修复和最终真实验收 PASS。** 最终 provider/model 为
-`SiliconFlow / deepseek-ai/DeepSeek-V4-Flash`。可以进入整个 T5 项目的最终收尾与最终
+`SiliconFlow / deepseek-ai/DeepSeek-V4-Flash`。可以进入Vitae 项目的最终收尾与最终
 门槛核对；这不代表本轮重新验收了所有模块或消除了既有独立质量评估限制。不合并 main。
 
 本轮文件：Diagnosis `schema.py` / `public.py` / `README.md`，4 个 Diagnosis 测试文件，

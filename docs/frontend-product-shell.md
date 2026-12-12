@@ -37,7 +37,7 @@ npm --prefix frontend run build
 node scripts/check_frontend.mjs
 npm --prefix frontend run test:e2e
 uv run --locked pytest -q
-uv run --locked python -m scripts.check_member --ci
+uv run --locked python -m scripts.check_modules --ci
 powershell -File scripts/build_windows.ps1 -DistPath .verification/react-product-shell/portable-dist -WorkPath .verification/react-product-shell/portable-build
 uv run --locked python -m scripts.verify_windows .verification/react-product-shell/portable-dist/T5-Resume-Match
 ```

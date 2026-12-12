@@ -72,14 +72,3 @@ Diagnosis 的 client/config/capabilities/schema/service 均未修改，STAR 子�
 本地 `.env` 只迁移 Resume/Diagnosis 配置，清空旧供应商模块密钥，保存一份共享官方 Key；
 其他配置保持原样。`.env` 被 Git 忽略且未跟踪；不提交 Key、Authorization、原始 reasoning 或完整模型响应。
 历史 SiliconFlow 验收记录保留，Diagnosis README 的历史段落仅标注为历史，未改写既有调用事实。
-
-## PR 边界
-
-目标为 `chore/deepseek-official-unify → main`，不自动合并。
-PR #14 后续已更新维护 CI 政策：main push 及常规维护分支 → main 不再依赖旧 A/D 拓扑；
-全部 Git 跟踪文件的交付禁项与大小检查保留，四模块契约检查始终执行。
-旧 D 目录 scope 作为显式本地工具保留，详见 [团队维护流程](team-rules.md)。
-
-CI 政策修订本地验证：111 项成员/分支/交付禁项测试通过；全量 655 passed（含 PostgreSQL，
-2 条既有依赖警告），77 项前端测试、Ruff check/format、PostgreSQL smoke 与四模块契约检查通过。
-本次 CI 修订未改 DeepSeek 业务实现，也未追加真实模型调用。

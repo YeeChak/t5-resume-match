@@ -1,14 +1,14 @@
 # Diagnosis 模块
 
-开发期曾使用 `feat/diagnosis-llm-d → feat/core-a`；当前从 main 创建维护分支并向 main 提 PR。D 维护三协议 LLM 层、STAR/JD 诊断、事实边界校验、重试和缓存；公共契约与数据库保持不变。
+负责模型协议适配、STAR 与岗位定向诊断、事实边界校验、重试和缓存。
 
-完整配置、能力表和真实验收见 [多协议验收记录](../../../docs/integration_requests/D-diagnosis-llm.md)。
+完整配置、能力表和真实验收见 [多协议验收记录](../../../docs/research/diagnosis-llm.md)。
 
 当前正式运行统一使用 DeepSeek 官方 `https://api.deepseek.com`、`deepseek-flash`、OpenAI Chat JSON Output。无密钥可启动，但 AI 请求明确失败；不自动切换其他供应商或 Mock。默认沿用非思考策略，显式受支持 effort 保持有效。见 [当前迁移说明](../../../docs/current-provider.md)。
 
 ## 接入公共系统
 
-由 A 在根 `.env` 配置（不要提交真实密钥）：
+在根 `.env` 配置（不要提交真实密钥）：
 
 ```dotenv
 T5_DIAGNOSIS_PROVIDER=backend.modules.diagnosis.public:DiagnosisService
@@ -21,7 +21,7 @@ T5_DIAGNOSIS_MODEL=deepseek-flash
 
 `DEEPSEEK_API_KEY` 填本人的模型服务密钥；GitHub 登录凭据不能用于 DeepSeek。
 支持进程环境变量或项目根 `.env`，环境变量优先，修改后重启。
-配置说明及 A 的待办见 [D 集成说明](../../../docs/integration_requests/D-integration.md)。
+图形界面配置方式见[模型设置](../../../docs/ai-settings.md)。
 
 ```python
 from backend.modules.diagnosis.public import DiagnosisService
@@ -30,7 +30,7 @@ from backend.schemas.contracts import DiagnosisInput
 service = DiagnosisService()  # 建议每个进程复用同一个实例，以复用缓存
 result = service.diagnose(
     DiagnosisInput(
-        resume_text="课程项目：使用 Python 清洗数据，使用 SQL 汇总统计结果。",
+        resume_text="数据项目：使用 Python 清洗数据，使用 SQL 汇总统计结果。",
         jd_text="数据分析实习生，要求 Python、SQL 及清晰的分析表达能力。",
     )
 )
@@ -40,7 +40,7 @@ print(result.model_dump())  # 只有 summary、suggestions，符合公共 v1 契
 `diagnose_detail` 提供模块自己的丰富结构，包含 `summary`、`star_rewrites`、
 `jd_targeted_suggestions`、`keywords_to_strengthen`、`risks`。
 公共 `diagnose` 将丰富结构转换为带中文类别标签的 `suggestions`，保留 STAR 原文、优化文和理由。
-公共 `/api/v1/diagnoses` 仍接收 `resume_id + jd_id` 并持久化，由 A 已有路由负责。
+公共 `/api/v1/diagnoses` 仍接收 `resume_id + jd_id` 并持久化，由公共路由负责。
 
 ## 最新公共前端接入
 
@@ -157,7 +157,7 @@ GLM-5.3 历史单次 85.355 秒读取超时保留，本轮未测试或切换；�
 ## 测试
 
 ```powershell
-uv run --locked python -m scripts.check_member diagnosis
+uv run --locked python -m scripts.check_modules diagnosis
 uv run --locked pytest -q
 uv run --locked ruff check backend tests scripts examples
 uv run --locked ruff format --check backend tests scripts examples

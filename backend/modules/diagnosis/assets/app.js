@@ -11,7 +11,7 @@ async function loadMode() {
 }
 loadMode();
 el('example').addEventListener('click', () => {
-  el('resume').value = '数据管理专业本科生，掌握 Python、SQL。\n课程项目：使用 Python 清洗问卷数据，使用 SQL 汇总统计结果，制作可视化图表并完成小组报告。';
+  el('resume').value = '数据管理专业本科生，掌握 Python、SQL。\n数据项目：使用 Python 清洗问卷数据，使用 SQL 汇总统计结果，制作可视化图表并完成小组报告。';
   el('jd').value = '数据分析实习生：使用 SQL 提取数据，使用 Python 清洗数据；参与报表制作与指标分析，需要清晰表达分析结论并与团队沟通。';
 });
 function list(id, values, fallback) {

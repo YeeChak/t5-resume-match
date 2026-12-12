@@ -1,4 +1,4 @@
-# T5 Resume Match UI Refresh
+# Vitae Resume Match UI Refresh
 Project: 4839069813519735528
 
 > 2026-09-10：当前桌面视觉与交互以 [职业编辑室重设计](career-studio.md) 为准；以下保留为早期设计记录。

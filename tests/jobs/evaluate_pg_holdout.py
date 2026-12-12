@@ -160,11 +160,11 @@ def main():
             provider.calls == before and "resume:hit, jd:hit" in second.json()["gap_analysis"][-1]
         )
     lines = [
-        "# D：真实 PostgreSQL + 模型 holdout 验收",
+        "# 真实 PostgreSQL + 模型 holdout 验收",
         "",
         f"PostgreSQL {database}；pgvector {extension}；空间 `{spec.id}`。",
         f"模型 `{spec.model}`，384 维 cosine，固定 0.8 keyword + 0.2 semantic，默认 off。",
-        "使用 A 原始 5 JD × 3 简历；简历采用 A 自动解析输出，未经人工确认，未构造金标准。",
+        "使用原始 5 JD × 3 简历；简历采用 自动解析输出，未经人工确认，未构造金标准。",
         "此批已在此前暴露长度问题；本次是固定算法的集成回归，不是新的独立盲测/生产准确率。",
         "",
         "| 文档 | 完整片段数 | source_hash |",
@@ -188,7 +188,7 @@ def main():
         "仍有限制：同一雇主、历史学生简历、自动解析遗漏、过滤误伤及薪资/非技术上下文噪声，不能以分数变化声称质量改善。默认 off。",
         "",
     ]
-    target = root / "docs/integration_requests/D-pg-holdout-2026-09-08.md"
+    target = root / "docs/research/pg-holdout-2026-09-08.md"
     target.write_text("\n".join(lines), encoding="utf-8")
     print("PASS report:", target)
 

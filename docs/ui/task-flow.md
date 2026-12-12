@@ -75,4 +75,4 @@ Before 直接引用 `a98f7b5` 中上一轮的真实截图；After 为本轮浏�
 
 [主流程报告](task-flow/after/browser-report.json) · [边界报告](task-flow/boundaries/report.json)。测试输入位于 `frontend/tests/fixtures/`，全部是明确合成内容；无文本 PDF 是无文字页面 fixture。
 
-最终提交 SHA 和 CI 状态以 PR #10 最新说明为准。分支仍未合并；D 的 `feat/diagnosis-reliability-d` 未集成，本轮不改变最终系统验收结论。合并前应重新核对最新 A 基线。
+历史运行对应的源提交和持续集成状态见 PR #10。

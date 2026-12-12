@@ -1,4 +1,4 @@
-"""Validate T5 data assets under data/ and local links in new docs.
+"""Validate Vitae data assets under data/ and local links in new docs.
 
 Stdlib only. Run: uv run python scripts/validate_data.py
 """
@@ -63,7 +63,7 @@ NEW_DOCS = (
     "data/collection/collection-log.md",
     "docs/competitor-analysis.md",
     "docs/market-pain-points.md",
-    "docs/integration_requests/D-data-handoff.md",
+    "docs/research/README.md",
 )
 
 errors: list[str] = []
@@ -278,7 +278,7 @@ def main() -> int:
     syn = validate_jd("data/jd/jd-synthetic.json", "synthetic")
     jd_ids = {jd.get("id") for jd in real + syn if isinstance(jd, dict)}
     check(len(jd_ids) == len(real) + len(syn), "duplicate JD ids across files")
-    check(len(real) >= 5, f"real JD count {len(real)} below course minimum 5")
+    check(len(real) >= 5, f"real JD count {len(real)} below dataset minimum 5")
     check(len(real) + len(syn) >= 20, f"total JD count {len(real) + len(syn)} below recommended 20")
 
     resume_paths = sorted((ROOT / "data" / "resumes").glob("resume-*.json"))

@@ -1,7 +1,7 @@
 [project]
 name = "t5-resume-match"
 version = "0.1.0"
-description = "T5 AI resume diagnosis and job matching integration core"
+description = "Vitae — a local-first resume editor, job matcher and career workspace"
 requires-python = ">=3.11,<3.14"
 dependencies = [
   "fastapi>=0.121,<1",

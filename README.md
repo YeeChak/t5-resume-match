@@ -12,7 +12,7 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-typed-3178C6?logo=typescript&logoColor=white)
 ![Database](https://img.shields.io/badge/Database-SQLite%20%7C%20pgvector-4169E1)
 
-[快速开始](#快速开始) · [产品能力](#产品能力) · [系统架构](#系统架构) · [开发与验证](#开发与验证) · [五人分工](T5_FIVE_PERSON_ALLOCATION.md)
+[快速开始](#快速开始) · [产品能力](#产品能力) · [系统架构](#系统架构) · [开发与验证](#开发与验证) · [使用手册](docs/user-guide.md) · [开发手册](docs/developer-guide.md)
 
 </div>
 
@@ -20,14 +20,23 @@
 
 Vitae 是一个本地运行的 AI 求职工作台，围绕「确认简历 → 选择目标岗位 → 理解匹配与能力缺口 → 针对岗位优化」组织完整流程。它保留简历原文和人工修改，把匹配依据、缺失技能与优化建议放在同一条工作链路中，帮助用户判断下一步该补充什么、突出什么。
 
-项目对应课程 T5「AI 简历诊断与岗位匹配系统」，覆盖结构化编辑与关键词匹配、AI 诊断、就业市场分析三个层级。[严格需求对照表](T5_REQUIREMENTS_MATRIX.md)定义验收目标，实际验证结果见[验收台账](docs/acceptance.md)。
+这是一个由 [YeeChak](https://github.com/YeeChak) 独立维护的个人项目。默认使用本机 SQLite，可手动录入并运行关键词匹配。模型识别、综合评估和优化建议按需启用。
+
+## 第一次使用
+
+| 目标 | 从这里开始 |
+| --- | --- |
+| 在本机运行 | [安装、启动与检查](docs/operations.md) |
+| 不配置模型先试一次 | [无密钥练习](docs/user-guide.md#无密钥练习)，用 Python、SQL 和 Docker 复现 66.67% 的关键词覆盖率 |
+| 使用自己的材料 | [简历、岗位、匹配与 AI 优化](docs/user-guide.md) |
+| 二次开发 | [代码地图与可运行的 API 示例](docs/developer-guide.md) |
 
 ## 产品能力
 
 | 工作区 | 可以做什么 | 设计重点 |
 | --- | --- | --- |
-| **我的简历** | 粘贴文本、导入 PDF / DOCX / TXT 或识别截图；核对结构化字段、编辑、保存与查看历史 | 保留原文；重解析保护人工编辑；保存形成可读回的版本 |
-| **目标岗位** | 录入 JD 或从截图识别，整理技能、职责、学历、经验和薪资 | 识别结果先核对再保存；来源与原文可追溯 |
+| **简历** | 粘贴文本、导入 PDF / DOCX / TXT 或识别截图；核对结构化字段、编辑、保存与查看历史 | 保留原文；重解析保护人工编辑；保存形成可读回的版本 |
+| **岗位** | 录入 JD 或从截图识别，整理技能、职责、学历、经验和薪资 | 识别结果先核对再保存；来源与原文可追溯 |
 | **匹配分析** | 查看 0–100 关键词匹配分数、已匹配技能、缺失技能与可选 AI 综合评估 | 关键词基线可解释；向量增强需显式配置 |
 | **AI 优化** | 按目标岗位生成 STAR 建议、关键词强化和量化补充提示 | 建议由用户核实；缺少事实时提示补充，不自动采用 |
 | **市场洞察** | 技能词云、薪资与逐岗技能分布；按来源和日期筛选；桌面大屏展示 | 统计基于入库 JD，展示样本口径；支持同步外部岗位 |
@@ -46,7 +55,7 @@ flowchart LR
 
 ### 为什么这样设计
 
-- **编辑与 AI 分工明确。** AI 负责提取和建议，用户负责确认事实；解析失败后仍能保留输入、编辑并显式重新运行。
+- **人工确认后再保存。** AI 提取字段并提供建议，用户确认事实。解析失败后仍能保留输入、编辑并显式重新运行。
 - **结果能够解释。** 关键词匹配给出命中与缺失项，语义能力作为增强；市场图表保留来源、日期和缺失值口径。
 - **本地部署路径完整。** 源码启动使用 SQLite，另提供 PostgreSQL + pgvector 接入与 Windows 便携包构建方式。
 - **验证覆盖业务边界。** 公共契约、事务、模块行为与前端流程分别检查，离线测试与真实模型验证分别留档。
@@ -68,7 +77,7 @@ flowchart LR
 ```powershell
 git clone https://github.com/YeeChak/t5-resume-match.git
 cd t5-resume-match
-Copy-Item .env.example .env
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 powershell -ExecutionPolicy Bypass -File .\start.ps1
 ```
 
@@ -147,7 +156,7 @@ tests/ · frontend/tests/              后端、前端与浏览器验证
 scripts/                             启动、构建、迁移、数据导入与检查
 examples/                            明确标注的合成样例
 data/                                样本与评估材料；本地数据库被 Git 忽略
-docs/                                架构、契约、协作与验收证据
+docs/                                使用说明、架构、契约与验证记录
 ```
 
 更多设计见[架构说明](docs/architecture.md)、[API 契约](docs/api-contract.md)和[数据库与 pgvector](docs/postgres.md)。
@@ -158,6 +167,8 @@ docs/                                架构、契约、协作与验收证据
 
 ```powershell
 npm --prefix frontend run build
+uv run --locked python -m scripts.check_scope
+uv run --locked python -m scripts.check_modules --ci
 uv run --locked lint-imports --no-cache
 uv run --locked pytest -q
 uv run --locked ruff check backend tests scripts examples
@@ -178,23 +189,9 @@ powershell -ExecutionPolicy Bypass -File scripts/build_windows.ps1
 
 产物位于 `dist/Vitae/`，以完整目录分发。详细检查与条件见[便携版文档](docs/windows-portable.md)。
 
-## 五人职责分工
-
-按照系统实际模块划分五个工作包，A 承担更多跨模块架构、数据库、工程与集成责任。比例是**计划工作量权重**，用于分配和复核，不作为历史贡献统计。
-
-| 成员 | 主要职责 | 计划权重 |
-| --- | --- | ---: |
-| **A · 总架构与集成负责人** | 总体设计、公共 API / 数据库、前端公共壳、配置、CI、集成与交付 | **35%** |
-| **B · 简历工作台负责人** | 简历解析、字段保护、编辑保存、历史与文档导入 | **18%** |
-| **C · 岗位与匹配负责人** | JD 管理、关键词评分、gap、语义增强与匹配评估 | **18%** |
-| **D · AI 诊断负责人** | STAR、JD 定向建议、事实保护与模型失败恢复 | **16%** |
-| **E · 市场分析负责人** | 市场样本、统计图表、数据口径与市场模块测试 | **13%** |
-
-每个业务模块由一人独立负责前后端与模块测试，公共层及系统 E2E 统一归 A；跨模块修改交给文件负责人实施。具体独占文件范围、交接关系与验收标准见[五人分工方案](T5_FIVE_PERSON_ALLOCATION.md)。成员以 A–E 占位；姓名与实际完成项由成员确认后填写，历史提交和验证记录保留原始归属。
-
 ## 使用边界
 
-- 面向本地单用户、桌面浏览器使用，当前验收宽度为 1280 / 1366 / 1440 / 1920 px；没有登录和多用户隔离设计。
+- 面向本地单用户。宽屏支持双栏工作区，1000px 及以下采用底部导航和单列布局。未提供多用户隔离，请勿直接暴露到公网。
 - 数据保存在本机；使用 AI 时，相关文本或主动提交的截图会发送给配置的模型服务。AI 结果需要人工核实。
 - 默认 SQLite；切换 PostgreSQL 不会自动搬迁已有 SQLite 数据。语义增强默认关闭。
 - 市场洞察反映已采集样本，不代表整个就业市场；外部岗位记录不保证仍在招聘。
@@ -202,12 +199,13 @@ powershell -ExecutionPolicy Bypass -File scripts/build_windows.ps1
 
 ## 文档导航
 
-| 我想了解 | 文档 |
-| --- | --- |
-| 产品要求与演示 | [T5 需求](T5_REQUIREMENTS_MATRIX.md) · [演示脚本](docs/final/demo-script.md) · [合成样例](docs/demo-samples.md) |
-| 部署与模型 | [Windows 上手](docs/windows-quickstart.txt) · [AI 设置](docs/ai-settings.md) · [Provider 配置](docs/current-provider.md) |
-| 工程设计 | [架构](docs/architecture.md) · [API 契约](docs/api-contract.md) · [前端接入](docs/frontend-integration.md) |
-| 团队分工 | [五人分工](T5_FIVE_PERSON_ALLOCATION.md) · [团队约定](docs/team-rules.md) · [开发上手](docs/team-onboarding.md) |
-| 验证依据 | [验证记录](docs/validation.md) · [验收台账](docs/acceptance.md) · [交付状态记录](docs/final/delivery-status.md) |
+[完整文档目录](docs/README.md)按使用场景列出操作步骤、工程参考和历史实验。
 
-验收材料按记录时间和提交版本理解；历史截图、模型配置和测试数量不自动代表当前版本。
+| 主题 | 说明 |
+| --- | --- |
+| 操作指南 | [使用手册](docs/user-guide.md) · [内置样例](docs/demo-samples.md) · [AI 设置](docs/ai-settings.md) |
+| 运行维护 | [安装、升级、备份与排错](docs/operations.md) · [Windows 便携版](docs/windows-portable.md) · [PostgreSQL 与向量索引](docs/postgres.md) |
+| 开发 | [开发手册](docs/developer-guide.md) · [架构](docs/architecture.md) · [API 契约](docs/api-contract.md) · [前端接入](docs/frontend-integration.md) · [设计规范](frontend/DESIGN.md) |
+| 数据与评估 | [数据说明](data/README.md) · [实验记录](docs/research/README.md) · [回归检查](docs/validation.md) |
+
+仓库 URL、已有环境变量前缀 `T5_`、响应头 `X-T5-Mock` 和数据库文件名保留兼容，升级无需重命名配置或迁移默认数据库。

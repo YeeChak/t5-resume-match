@@ -21,7 +21,7 @@
 | `ruff check` + `format --check` | 通过（105 文件） |
 | `node scripts/check_frontend.mjs` | **76 / 76** |
 | `scripts.smoke_postgres` | PASS（扩展/迁移/索引/向量读写/Resume→JD→关键词匹配） |
-| `check_member --ci` | 四模块公开契约 PASS（resume/diagnosis 离线口径符合约定） |
+| `check_modules --ci` | 四模块公开契约 PASS（resume/diagnosis 离线口径符合约定） |
 | GitHub Actions @ 559118d | push 与 PR 两 run 全 job success |
 | 普通应用启动（127.0.0.1:8772） | `/health` ok；四模块 `is_mock=false`（真实 AI 配置经进程环境注入，未复制 .env） |
 | 无 AI API 检查 | 直存简历创建/回读字节一致；JD 201；匹配 201（33.33%、gap_analysis 在、`is_mock=false`）；analytics 200 |
@@ -36,13 +36,13 @@
 
 | # | 触发 | 输入 | 备注 |
 | --- | --- | --- | --- |
-| 1 | `scripts/smoke.py` `/resumes/parse` | examples 团队样例 | 客户端 15s 固定超时放弃，服务端完成并落库（行随 DB 重置清除）；parse 端点会建行的行为在此留档 |
+| 1 | `scripts/smoke.py` `/resumes/parse` | examples 固定样例 | 客户端 15s 固定超时放弃，服务端完成并落库（行随 DB 重置清除）；parse 端点会建行的行为在此留档 |
 | 2 | task-flow 首轮 @1440 TXT | `fixtures/resume.txt` | 该轮在 analytics 步骤因 QA 数据前置中断（见三-3），非产品缺陷 |
 | 3 | task-flow 通过轮 @1440 TXT | 同上 | **指定为"Resume AI 1 次正式产品验收"**：上传 → AI 结构化 → 字段核对 → 手动编辑（技能/经历）→ 保存 → API 回读一致 |
 | 4 | task-flow 通过轮 @1280 DOCX | `fixtures/resume.docx` | 同链路通过 |
 | 5 | task-flow 通过轮 @390 PDF | `fixtures/resume.pdf` | 同链路通过 |
 
-**Diagnosis：0 次新增。** S1/S2 引用 D 已合入证据 [reliability-fix-2026-09-09.json](../../tests/diagnosis/evidence/reliability-fix-2026-09-09.json)（新可靠性默认值，`worst_case_seconds=95.0`）：
+**Diagnosis：0 次新增。** S1/S2 引用已合入证据 [reliability-fix-2026-09-09.json](../../tests/diagnosis/evidence/reliability-fix-2026-09-09.json)（新可靠性默认值，`worst_case_seconds=95.0`）：
 
 - **S1：真实 read 超时**——TemporaryLLMError / category=timeout / phase=read，总耗时 81.953 秒，2 次内部尝试（40.5s + 超时）。
 - **S2：真实成功**——29.657 秒、单次传输尝试、HTTP 200，`is_mock=false`，2 条 STAR 改写（含理由）、8 条 JD 定向建议与风险标注；改写内容保留原文明示事实（93.1% 瓶颈、1820.78ms→489.18ms、3.7x）并明确标注待补信息。

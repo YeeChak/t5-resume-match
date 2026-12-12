@@ -1,6 +1,6 @@
 # 最终两项复验与交付判定
 
-2026-09-09，A 在 `feat/core-a` 完成最后两项复验，结论 **READY FOR FINAL MERGE**。
+2026-09-09，在 `feat/core-a` 完成最后两项复验，结论 **READY FOR FINAL MERGE**。
 实测产品代码 head 为 `9952baf688e114cd7095faa1b5924e19dde9c1dd`；本次后续提交仅收口文档与证据。
 最终交付 head 以 [PR #9](https://github.com/eonewg/t5-resume-match/pull/9) 的当前 head 为准，
 本地可用 `git rev-parse HEAD` 核对；PR 正文记录文档提交后的完整 SHA，避免本文自引用提交哈希。

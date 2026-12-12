@@ -33,7 +33,7 @@
 | 1.4 | `uv run --locked ruff check backend tests scripts examples` + `ruff format --check`（同范围） | 全部通过 | — |
 | 1.5 | `node scripts/check_frontend.mjs` | 全部通过 | passed 数 |
 | 1.6 | `uv run --locked python -m scripts.smoke_postgres` | 扩展/迁移/索引/向量/Resume→JD→keyword match 通过 | — |
-| 1.7 | `uv run --locked python -m scripts.check_member --ci`（`GITHUB_REF_NAME=feat/core-a`） | 四模块契约通过（Diagnosis 离线） | — |
+| 1.7 | `uv run --locked python -m scripts.check_modules --ci`（`GITHUB_REF_NAME=feat/core-a`） | 四模块契约通过（Diagnosis 离线） | — |
 | 1.8 | GitHub Actions：该 SHA 的 push run | 全部 job success | run URL |
 
 ## 3. 阶段二：普通应用启动与 API 冒烟
