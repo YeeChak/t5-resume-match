@@ -1,0 +1,158 @@
+/* ==========================================================================
+   Vitae Design System — "Warm Atelier Studio"
+   Synthesizes Warm Rag Paper & Espresso Editorial materiality with
+   high-precision document studio workflows.
+   Every semantic pair is programmatically verified for WCAG AA (>= 4.5:1)
+   by frontend/tests/design-system.test.mjs.
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+
+  /* Typography — CJK + Latin Editorial Pairing */
+  --font-display: 'Instrument Serif', 'Noto Serif SC', 'Songti SC', Georgia, serif;
+  --font-serif: 'Newsreader', 'Noto Serif SC', 'Songti SC', Georgia, serif;
+  --font-sans: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Code', monospace;
+
+  /* Light Surfaces — Warm Rag Paper Materiality */
+  --bg-canvas: #F6F3EC;
+  --bg-paper: #FFFEFB;
+  --bg-surface: #FBF9F5;
+  --bg-subtle: #EFEAE0;
+  --bg-hover: #EAE3D7;
+  --bg-active: #E3DBCC;
+  --bg-glass: rgba(246, 243, 236, 0.86);
+
+  /* Ink Hierarchy — Warm Espresso & Stone (WCAG AA/AAA verified) */
+  --ink-primary: #1B1815;
+  --ink-secondary: #534C44;
+  --ink-muted: #6E665C;
+
+  /* Structural Hairlines */
+  --border-subtle: rgba(27, 24, 21, 0.08);
+  --border-default: rgba(27, 24, 21, 0.125);
+  --border-strong: rgba(27, 24, 21, 0.24);
+
+  /* Primary Action — Calm Espresso Ink Pill */
+  --action-bg: #1B1815;
+  --action-hover: #302A24;
+  --action-ink: #FAF7F2;
+
+  /* Signature Editorial Accent — Burnished Terracotta Seal */
+  --accent: #B34522;
+  --accent-hover: #963719;
+  --accent-ink: #FFFEFB;
+  --accent-soft: #F7EAE3;
+  --accent-border: rgba(179, 69, 34, 0.24);
+
+  /* Unified Semantic Tones (strictly distinct roles) */
+  /* 1. Success / Verified / Accepted */
+  --success: #2A6847;
+  --success-bg: #EAF4EE;
+  --success-border: rgba(42, 104, 71, 0.24);
+
+  /* 2. Warning / Fact-Check Placeholder / Missing Skill */
+  --warning: #945814;
+  --warning-bg: #FBF2E4;
+  --warning-border: rgba(148, 88, 20, 0.26);
+
+  /* 3. Modified / Draft Unsaved / Edited State */
+  --modified: #6D4C2D;
+  --modified-bg: #F5ECE0;
+  --modified-border: rgba(109, 76, 45, 0.28);
+
+  /* 4. Danger / Destructive / Error */
+  --danger: #AD3028;
+  --danger-bg: #FCECEB;
+  --danger-border: rgba(173, 48, 40, 0.26);
+
+  /* Inline Redline Diff Tokens */
+  --diff-del-bg: #FCECEB;
+  --diff-del-ink: #992620;
+  --diff-ins-bg: #E7F5ED;
+  --diff-ins-ink: #1F5B3B;
+
+  /* Soft Organic Geometry */
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-pill: 9999px;
+
+  /* Warm Ambient Paper Elevation */
+  --shadow-xs: 0 1px 2px rgba(27, 24, 21, 0.045);
+  --shadow-sm: 0 2px 10px -2px rgba(27, 24, 21, 0.06), 0 0 0 1px rgba(27, 24, 21, 0.04);
+  --shadow-md: 0 8px 24px -6px rgba(27, 24, 21, 0.09), 0 2px 6px -2px rgba(27, 24, 21, 0.04);
+  --shadow-lg: 0 24px 56px -14px rgba(27, 24, 21, 0.18), 0 0 0 1px rgba(27, 24, 21, 0.06);
+  --shadow-paper: 0 1px 2px rgba(27, 24, 21, 0.03), 0 16px 42px -14px rgba(27, 24, 21, 0.095), 0 0 0 1px rgba(27, 24, 21, 0.045);
+  --focus-ring: 0 0 0 2px var(--bg-paper), 0 0 0 4px rgba(179, 69, 34, 0.42);
+
+  /* Layout Rhythm */
+  --header-h: 60px;
+  --page-max: 1180px;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 140ms;
+  --dur-base: 220ms;
+}
+
+/* ==========================================================================
+   Evening Study — Warm Walnut & Candlelight Dark Mode
+   ========================================================================== */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg-canvas: #141210;
+  --bg-paper: #1D1A17;
+  --bg-surface: #191613;
+  --bg-subtle: #26221E;
+  --bg-hover: #2E2923;
+  --bg-active: #37312A;
+  --bg-glass: rgba(20, 18, 16, 0.86);
+
+  --ink-primary: #F3EEE6;
+  --ink-secondary: #C0B8AC;
+  --ink-muted: #988F83;
+
+  --border-subtle: rgba(243, 238, 230, 0.08);
+  --border-default: rgba(243, 238, 230, 0.125);
+  --border-strong: rgba(243, 238, 230, 0.24);
+
+  --action-bg: #F3EEE6;
+  --action-hover: #FFFFFF;
+  --action-ink: #141210;
+
+  --accent: #E37E5B;
+  --accent-hover: #EC9373;
+  --accent-ink: #141210;
+  --accent-soft: rgba(227, 126, 91, 0.15);
+  --accent-border: rgba(227, 126, 91, 0.34);
+
+  --success: #68B88A;
+  --success-bg: rgba(104, 184, 138, 0.14);
+  --success-border: rgba(104, 184, 138, 0.3);
+
+  --warning: #E5A956;
+  --warning-bg: rgba(229, 169, 86, 0.14);
+  --warning-border: rgba(229, 169, 86, 0.3);
+
+  --modified: #D9B080;
+  --modified-bg: rgba(217, 176, 128, 0.14);
+  --modified-border: rgba(217, 176, 128, 0.32);
+
+  --danger: #EC7E75;
+  --danger-bg: rgba(236, 126, 117, 0.14);
+  --danger-border: rgba(236, 126, 117, 0.3);
+
+  --diff-del-bg: rgba(236, 126, 117, 0.18);
+  --diff-del-ink: #F7A8A1;
+  --diff-ins-bg: rgba(104, 184, 138, 0.18);
+  --diff-ins-ink: #8EE0AE;
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-sm: 0 2px 12px -2px rgba(0, 0, 0, 0.36), 0 0 0 1px rgba(243, 238, 230, 0.06);
+  --shadow-md: 0 12px 32px -8px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(243, 238, 230, 0.08);
+  --shadow-lg: 0 28px 64px -16px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(243, 238, 230, 0.1);
+  --shadow-paper: 0 2px 6px rgba(0, 0, 0, 0.3), 0 22px 48px -16px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(243, 238, 230, 0.07);
+  --focus-ring: 0 0 0 2px var(--bg-paper), 0 0 0 4px rgba(227, 126, 91, 0.5);
+}

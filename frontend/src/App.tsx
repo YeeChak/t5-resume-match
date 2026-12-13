@@ -1,12 +1,14 @@
 import vitaeLogo from './assets/vitae.svg';
-import { createPortal } from 'react-dom';
 import { lazy, Suspense, Component, useEffect, useState, useRef, type ReactNode } from 'react';
-import { HashRouter, Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { HashRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { WorkspaceProvider } from './core/WorkspaceContext';
 import { createApi } from './core/api';
+import JumpMenu from './components/JumpMenu';
 import HomePage from './pages/HomePage';
 import Icon, { type IconName } from './components/Icon';
 import AISettingsPanel from './components/AISettingsPanel';
+import { Button, Kbd } from './components/ui';
+import { applyTheme, getInitialTheme, type ThemeMode } from './design-system/theme';
 
 const ResumePage = lazy(() => import('./pages/ResumePage'));
 const JobsPage = lazy(() => import('./pages/JobsPage'));
@@ -24,185 +26,200 @@ const navigation: [string, string, IconName][] = [
   ['diagnosis', 'AI 优化', 'diagnosis'],
   ['analytics', '市场洞察', 'analytics'],
 ];
+
 class PageBoundary extends Component<{ children: ReactNode }, { error: boolean }> {
   state = { error: false };
   static getDerivedStateFromError() {
     return { error: true };
   }
   render() {
-    return this.state.error ? (
-      <section className="product-empty" role="alert">
-        <h1>页面暂时无法显示</h1>
-        <p>已保存记录仍在。请返回首页重试。</p>
-        <Link className="button primary" to="/">
-          返回首页
-        </Link>
+    if (!this.state.error) return this.props.children;
+    return (
+      <section className="empty-state" role="alert">
+        <Icon name="info" />
+        <h2>页面暂时无法显示</h2>
+        <p>本地数据仍保留，刷新或重新进入后可继续操作。</p>
+        <Button tone="primary" onClick={() => this.setState({ error: false })}>
+          重试
+        </Button>
       </section>
-    ) : (
-      this.props.children
     );
   }
 }
-function ServiceStatus() {
-  const [tooltip, setTooltip] = useState<{ left: number; bottom: number } | null>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const popup = useRef<HTMLDivElement>(null);
-  const showTooltip = () => {
-    const box = trigger.current?.getBoundingClientRect();
-    if (box)
-      setTooltip({ left: box.right + 12, bottom: Math.max(12, window.innerHeight - box.bottom) });
-  };
-  useEffect(() => {
-    if (!tooltip) return;
-    const dismiss = () => setTooltip(null);
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') dismiss();
-    };
-    window.addEventListener('keydown', escape);
-    window.addEventListener('resize', dismiss);
-    window.addEventListener('scroll', dismiss, true);
-    return () => {
-      window.removeEventListener('keydown', escape);
-      window.removeEventListener('resize', dismiss);
-      window.removeEventListener('scroll', dismiss, true);
-    };
-  }, [tooltip]);
-  const [status, setStatus] = useState({
-    connected: false,
-    text: '正在连接…',
-    mock: false,
-    detail: '',
+
+function ServiceStatus({ onOpenSettings }: { onOpenSettings: () => void }) {
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  const [status, setStatus] = useState<{
+    mode: 'ready' | 'mock' | 'error';
+    label: string;
+    detail: string;
+    modules: { name: string; label: string; is_mock: boolean }[];
+  }>({
+    mode: 'ready',
+    label: '检查服务中',
+    detail: '正在检查本地服务连接。',
+    modules: [],
   });
+
   useEffect(() => {
-    let abort = new AbortController();
+    const abort = new AbortController();
+    const api = createApi({ signal: abort.signal });
+    const labels: Record<string, string> = {
+      resume: '简历解析',
+      jobs: '岗位与匹配',
+      diagnosis: 'AI 优化',
+      analytics: '市场洞察',
+    };
     const refresh = async () => {
-      abort.abort();
-      const current = new AbortController();
-      abort = current;
       try {
-        const { data } = await createApi({ signal: current.signal }).modules();
-        if (current.signal.aborted) return;
-        const mocks = Object.entries(data)
-          .filter(([, value]) => value.is_mock)
-          .map(
-            ([key]) =>
-              ({
-                resume: '简历识别',
-                jobs: '岗位匹配',
-                diagnosis: 'AI 优化',
-                analytics: '市场洞察',
-              })[key],
-          );
+        const [{ data: modules }] = await Promise.all([api.modules()]);
+        if (abort.signal.aborted) return;
+        const rows = Object.entries(modules).map(([name, info]) => ({
+          name,
+          label: labels[name] || name,
+          is_mock: Boolean(info.is_mock),
+        }));
+        const anyMock = rows.some((row) => row.is_mock);
         setStatus({
-          connected: true,
-          text: '服务已连接',
-          mock: mocks.length > 0,
-          detail: `Mock · ${mocks.join('、')}使用演示服务。请以每项结果标识为准，不用于真实求职结论。`,
+          mode: anyMock ? 'mock' : 'ready',
+          label: anyMock ? '演示模式 · 部分 Mock' : '本地服务已连接',
+          detail: anyMock
+            ? '部分模块运行在离线演示模式，可在 AI 设置中接入真实模型。'
+            : '本地服务与数据存储正常运行。',
+          modules: rows,
         });
       } catch {
-        if (!current.signal.aborted)
+        if (!abort.signal.aborted) {
           setStatus({
-            connected: false,
-            text: '服务暂不可用',
-            mock: false,
-            detail: '内容可继续填写，请在服务恢复后重试。',
+            mode: 'error',
+            label: '本地服务未响应',
+            detail: '暂时无法连接后端 API，请确认服务已启动。',
+            modules: [],
           });
+        }
       }
     };
     void refresh();
-    window.addEventListener('focus', refresh);
-    window.addEventListener('vitae-ai-settings-changed', refresh);
+    const onRefresh = () => void refresh();
+    window.addEventListener('vitae-settings-updated', onRefresh);
     return () => {
       abort.abort();
-      window.removeEventListener('focus', refresh);
-      window.removeEventListener('vitae-ai-settings-changed', refresh);
+      window.removeEventListener('vitae-settings-updated', onRefresh);
     };
   }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const onOutside = (event: MouseEvent) => {
+      if (wrap.current && !wrap.current.contains(event.target as Node)) setOpen(false);
+    };
+    const onEsc = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onOutside);
+    document.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      document.removeEventListener('keydown', onEsc);
+    };
+  }, [open]);
+
   return (
-    <div className="service-status">
+    <div className="status-wrap" ref={wrap}>
       <button
         type="button"
-        ref={trigger}
-        className="connection-trigger"
-        aria-label={status.mock ? 'Mock · 演示模式' : status.text}
-        aria-describedby={tooltip ? 'connection-tooltip' : undefined}
-        onMouseEnter={showTooltip}
-        onFocus={showTooltip}
-        onClick={showTooltip}
-        onMouseLeave={(event) => {
-          if (
-            !popup.current?.contains(event.relatedTarget as Node) &&
-            document.activeElement !== trigger.current
-          )
-            setTooltip(null);
-        }}
-        onBlur={() => setTooltip(null)}
+        className="status-dot-btn"
+        aria-label={`服务状态：${status.label}`}
+        aria-expanded={open}
+        title={status.label}
+        onClick={() => setOpen((v) => !v)}
       >
-        <span
-          id="connection-status"
-          aria-label={status.text}
-          role="status"
-          className="status-pill"
-          data-status={status.mock ? 'mock' : status.connected ? 'ok' : 'error'}
-        >
-          <span>{status.mock ? 'Mock · 演示模式' : status.text}</span>
-        </span>
+        <span className="status-dot" data-mode={status.mode} />
       </button>
-      {tooltip &&
-        createPortal(
-          <div
-            id="connection-tooltip"
-            role="tooltip"
-            ref={popup}
-            className="connection-tooltip"
-            style={tooltip}
-            onMouseLeave={(event) => {
-              if (
-                !trigger.current?.contains(event.relatedTarget as Node) &&
-                document.activeElement !== trigger.current
-              )
-                setTooltip(null);
+
+      {open && (
+        <div className="status-popover" role="dialog" aria-label="本地服务状态">
+          <div className="status-popover-head">
+            <span>{status.label}</span>
+            <span className="status-dot" data-mode={status.mode} />
+          </div>
+          <p>{status.detail}</p>
+          {status.modules.length > 0 && (
+            <ul className="status-module-list">
+              {status.modules.map((m) => (
+                <li key={m.name}>
+                  <span>{m.label}</span>
+                  <span style={{ color: m.is_mock ? 'var(--warning)' : 'var(--success)', fontWeight: 500 }}>
+                    {m.is_mock ? 'Mock' : '就绪'}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Button
+            size="sm"
+            tone="secondary"
+            onClick={() => {
+              setOpen(false);
+              onOpenSettings();
             }}
           >
-            <strong id="mode-summary">{status.mock ? 'Mock · 演示模式' : status.text}</strong>
-            <p id="mode-detail">
-              {status.mock || !status.connected
-                ? status.detail || '正在检查本地服务连接。'
-                : '本地服务连接正常。AI 模型是否可用，可在设置中测试连接。'}
-            </p>
-          </div>,
-          document.body,
-        )}
+            <Icon name="settings" />
+            配置 AI 模型
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
+
+function RouteFocus() {
+  const { pathname } = useLocation();
+  const prev = useRef(pathname);
+  useEffect(() => {
+    if (prev.current === pathname) return;
+    prev.current = pathname;
+    const target =
+      document.querySelector<HTMLElement>('#module-view h1[tabindex="-1"]') ||
+      document.querySelector<HTMLElement>('#module-view');
+    target?.focus({ preventScroll: true });
+  }, [pathname]);
+  return null;
+}
+
 export function ProductShell() {
   const location = useLocation();
-  const [collapsed, setCollapsed] = useState(() => {
-    try {
-      return localStorage.getItem('t5-sidebar-collapsed') === 'true';
-    } catch {
-      return false;
-    }
-  });
-  useEffect(() => {
-    try {
-      localStorage.setItem('t5-sidebar-collapsed', String(collapsed));
-    } catch {
-      /* Storage is optional. */
-    }
-  }, [collapsed]);
+  const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
   const [info, setInfo] = useState<'settings' | 'help'>('help');
   const infoDialog = useRef<HTMLDialogElement>(null);
+  const exitDialog = useRef<HTMLDialogElement>(null);
   const [infoOpen, setInfoOpen] = useState(false);
   const [exiting, setExiting] = useState(false);
   const [exitBusy, setExitBusy] = useState(false);
   const [exitError, setExitError] = useState('');
+
+  useEffect(() => {
+    applyTheme(theme);
+  }, [theme]);
+
   useEffect(() => {
     const exit = () => setExiting(true);
     window.addEventListener('vitae-exiting', exit);
     return () => window.removeEventListener('vitae-exiting', exit);
   }, []);
+
+  function openInfo(tab: 'settings' | 'help') {
+    setInfo(tab);
+    setInfoOpen(true);
+    infoDialog.current?.showModal();
+  }
+
+  function closeInfo() {
+    setInfoOpen(false);
+    infoDialog.current?.close();
+  }
+
   async function saveAndExit() {
     if (exitBusy) return;
     setExitBusy(true);
@@ -223,178 +240,231 @@ export function ProductShell() {
   }
 
   const key = location.pathname.slice(1) || 'home';
-  const title = navigation.find(([value]) => value === key.split('/')[0])?.[1] || '市场洞察';
+  const section = key.split('/')[0];
+  const isWide = ['resume', 'jobs', 'matching', 'diagnosis'].includes(section);
+  const title =
+    key === 'jobs/new'
+      ? '创建岗位'
+      : key === 'resume/history'
+        ? '历史简历'
+        : navigation.find(([value]) => value === section)?.[1] || '市场洞察';
+
   useEffect(() => {
     document.title = `${title} · Vitae`;
-    document.querySelector<HTMLHeadingElement>('h1')?.focus({ preventScroll: true });
-    window.scrollTo(0, 0);
   }, [location.pathname, title]);
-  if (exiting)
+
+  if (exiting) {
     return (
-      <main className="exit-screen" role="status">
-        <img src={vitaeLogo} alt="" />
-        <h1>配置已保存</h1>
-        <p>Vitae 服务正在退出，可以关闭此页面。下次运行启动程序即可继续使用。</p>
+      <main className="app-main" role="status">
+        <section className="empty-state">
+          <img src={vitaeLogo} alt="" width="36" height="36" />
+          <h1>Vitae 已安全保存并关闭</h1>
+          <p>本地数据与配置已写入磁盘，你可以关闭此窗口或随时重新启动。</p>
+        </section>
       </main>
     );
+  }
+
+  const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+
   return (
-    <>
-      <a
-        className="skip-link"
-        href="#main-content"
-        onClick={(e) => {
-          e.preventDefault();
-          document.getElementById('main-content')?.focus();
-        }}
-      >
-        跳到主要内容
+    <div className="app-shell">
+      <a className="skip-link" href="#main-content">
+        跳到主内容
       </a>
-      <aside className={`sidebar ${collapsed ? 'is-collapsed' : ''}`}>
-        <div className="sidebar-header">
-          <Link className="brand" to="/" aria-label="Vitae 首页">
-            <img src={vitaeLogo} alt="" className="brand-mark" />
-            <span>Vitae</span>
-          </Link>
-          <button
-            type="button"
-            className="sidebar-toggle"
-            aria-label={collapsed ? '展开侧栏' : '收起侧栏'}
-            aria-expanded={!collapsed}
-            aria-controls="primary-navigation"
-            onClick={() => setCollapsed(!collapsed)}
-          >
-            <img src={vitaeLogo} alt="" className="sidebar-toggle-brand" />
-            <Icon name="panel" />
-            <span className="sidebar-toggle-tooltip" aria-hidden="true">
-              {collapsed ? '打开侧边栏' : '收起侧边栏'}
-            </span>
-          </button>
-        </div>
+
+      <header className="app-topbar">
+        <Link className="brand-link wordmark" to="/home" aria-label="Vitae 首页">
+          <img src={vitaeLogo} alt="" width="22" height="22" />
+          <span className="brand-wordmark">Vitae</span>
+        </Link>
+
         <nav id="primary-navigation" aria-label="主要导航">
-          {navigation.map(([value, label, icon]) => (
-            <NavLink
-              key={value}
-              to={value === 'home' ? '/' : `/${value}`}
-              end={value !== 'resume' && value !== 'jobs'}
-              data-view={value}
-              aria-label={label}
-              title={collapsed ? label : undefined}
-              className={value === 'analytics' ? 'nav-secondary' : ''}
-            >
-              <Icon name={icon} />
-              <span>{label}</span>
-            </NavLink>
-          ))}
+          {navigation.map(([id, label, icon]) => {
+            const active = section === id;
+            return (
+              <Link
+                key={id}
+                to={`/${id}`}
+                data-view={id}
+                aria-current={active ? 'page' : undefined}
+                className={active ? 'active' : undefined}
+              >
+                <Icon name={icon} className="nav-icon" />
+                <span>{label}</span>
+              </Link>
+            );
+          })}
         </nav>
-        <div className="sidebar-bottom">
+
+        <div className="topbar-tools">
+          <JumpMenu
+            items={navigation}
+            onToggleTheme={toggleTheme}
+            onOpenSettings={() => openInfo('settings')}
+          />
+          <ServiceStatus onOpenSettings={() => openInfo('settings')} />
           <button
             type="button"
+            className="icon-btn"
+            aria-label={theme === 'dark' ? '切换到浅色模式' : '切换到深色模式'}
+            title={theme === 'dark' ? '浅色模式' : '深色模式'}
+            onClick={toggleTheme}
+          >
+            <Icon name={theme === 'dark' ? 'sun' : 'moon'} />
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
             aria-label="设置"
-            title={collapsed ? '设置' : undefined}
-            onClick={() => {
-              setInfo('settings');
-              setInfoOpen(true);
-              infoDialog.current?.showModal();
-            }}
+            title="AI 模型设置"
+            onClick={() => openInfo('settings')}
           >
             <Icon name="settings" />
-            <span>设置</span>
           </button>
           <button
             type="button"
-            aria-label="使用帮助"
-            title={collapsed ? '使用帮助' : undefined}
-            onClick={() => {
-              setInfo('help');
-              setInfoOpen(true);
-              infoDialog.current?.showModal();
-            }}
+            className="icon-btn"
+            aria-label="使用说明与快捷键"
+            title="帮助与快捷键"
+            onClick={() => openInfo('help')}
           >
             <Icon name="help" />
-            <span>使用帮助</span>
           </button>
           <button
             type="button"
+            className="icon-btn"
             aria-label="保存并退出"
-            title={collapsed ? '保存并退出' : undefined}
-            disabled={exitBusy}
-            onClick={() => void saveAndExit()}
+            title="保存并退出"
+            onClick={() => {
+              setExitError('');
+              exitDialog.current?.showModal();
+            }}
           >
             <Icon name="power" />
-            <span>{exitBusy ? '正在退出…' : '保存并退出'}</span>
           </button>
-          <ServiceStatus />
         </div>
-      </aside>
+      </header>
+
+      <main id="main-content" className={`app-main ${isWide ? 'is-wide' : ''}`} tabIndex={-1}>
+        <div id="module-view">
+        <RouteFocus />
+        <PageBoundary>
+          <Suspense
+            fallback={
+              <p style={{ color: 'var(--ink-muted)', fontSize: 13 }} role="status">
+                正在载入工作区…
+              </p>
+            }
+          >
+            <Routes>
+              <Route path="/" element={<HomePage />} />
+              <Route path="/home" element={<HomePage />} />
+              <Route path="/resume" element={<ResumePage />} />
+              <Route path="/resume/history" element={<ResumeHistoryPage />} />
+              <Route path="/jobs" element={<JobsPage />} />
+              <Route path="/jobs/new" element={<JobCreatePage />} />
+              <Route path="/matching" element={<MatchingPage />} />
+              <Route path="/diagnosis" element={<DiagnosisPage />} />
+              <Route path="/analytics" element={<AnalyticsPage />} />
+              <Route path="*" element={<Navigate to="/home" replace />} />
+            </Routes>
+          </Suspense>
+        </PageBoundary>
+        </div>
+      </main>
+
       <dialog
         ref={infoDialog}
-        className={`shell-dialog ${info === 'settings' ? 'ai-settings-dialog' : ''}`}
+        aria-label={info === 'settings' ? 'AI 模型设置' : '使用说明与快捷键'}
         onClose={() => setInfoOpen(false)}
-        aria-labelledby="shell-dialog-title"
-        onClick={(event) => {
-          if (event.target === event.currentTarget) event.currentTarget.close();
+        onClick={(e) => {
+          if (e.target === infoDialog.current) closeInfo();
         }}
       >
-        <div className="section-heading">
-          <h2 id="shell-dialog-title">{info === 'settings' ? 'AI 模型设置' : '使用帮助'}</h2>
+        <div className="dialog-head">
+          <h2>{info === 'settings' ? 'AI 模型设置' : '快捷键与说明'}</h2>
+          <button type="button" className="icon-btn" aria-label="关闭" onClick={closeInfo}>
+            <Icon name="close" />
+          </button>
+        </div>
+        <div className="dialog-body">
+          {info === 'settings' ? (
+            infoOpen && <AISettingsPanel />
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14, fontSize: 13.5 }}>
+              <p style={{ color: 'var(--ink-secondary)', lineHeight: 1.65 }}>
+                Vitae 是本地优先的 AI 职业工作空间。在「简历工作台」内即可同时完成原文导入、岗位契合核对与 AI 差异润色并一键写回文档，无需频繁切换页面。
+              </p>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span>快速跳转 / 命令面板</span>
+                  <Kbd>⌘K / Ctrl+K</Kbd>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span>简历编辑撤销 / 重做</span>
+                  <Kbd>⌘Z / ⌘⇧Z</Kbd>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span>岗位库 / 建议列表切换</span>
+                  <Kbd>↑ / ↓</Kbd>
+                </div>
+              </div>
+              <p style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
+                所有 AI 润色均保留原文事实边界；若未配置外部模型，系统会在本地运行离线规则与演示回退，不会上传你的数据。
+              </p>
+            </div>
+          )}
+        </div>
+      </dialog>
+
+      <dialog
+        ref={exitDialog}
+        aria-label="保存并退出"
+        onClick={(e) => {
+          if (e.target === exitDialog.current) exitDialog.current?.close();
+        }}
+      >
+        <div className="dialog-head">
+          <h2>保存并退出 Vitae？</h2>
           <button
-            className="icon-button"
+            type="button"
+            className="icon-btn"
             aria-label="关闭"
-            onClick={() => infoDialog.current?.close()}
+            onClick={() => exitDialog.current?.close()}
           >
             <Icon name="close" />
           </button>
         </div>
-        {info === 'settings' ? (
-          infoOpen ? (
-            <AISettingsPanel />
-          ) : null
-        ) : (
-          <>
-            <p>上传或粘贴简历 → 核对并保存 → 选择目标岗位 → 查看匹配 → 生成 AI 建议。</p>
-            <p>支持 PDF、DOCX、TXT，单个文件不超过 10 MB。扫描 PDF 请先转为可复制的文字。</p>
-            <p>AI 建议需核实后手动修改；缺失的信息请保持空白。</p>
-          </>
-        )}
-      </dialog>
-      <div
-        className={`app-frame ${collapsed ? 'sidebar-collapsed' : ''} ${['resume', 'resume/history', 'jobs', 'jobs/new', 'matching', 'diagnosis', 'analytics'].includes(key) ? 'split-workspace-frame' : ''}`}
-      >
-        <main id="main-content" tabIndex={-1}>
+        <div className="dialog-body">
+          <p style={{ fontSize: 13.5, color: 'var(--ink-secondary)' }}>
+            将安全保存当前配置并关闭本地服务。你的所有简历版本与岗位数据都保留在本地数据库中。
+          </p>
           {exitError && (
-            <p role="alert" className="feedback" data-error="true">
+            <p role="alert" style={{ marginTop: 10, fontSize: 13, color: 'var(--danger)' }}>
               {exitError}
             </p>
           )}
-          <section id="module-view" aria-label="模块页面">
-            <PageBoundary key={location.pathname}>
-              <Suspense fallback={<p role="status">正在加载页面…</p>}>
-                <Routes>
-                  <Route path="/" element={<HomePage />} />
-                  <Route path="/home" element={<Navigate to="/" replace />} />
-                  <Route path="/resume" element={<ResumePage />} />
-                  <Route path="/resume/history" element={<ResumeHistoryPage />} />
-                  <Route path="/jobs" element={<JobsPage />} />
-                  <Route path="/jobs/new" element={<JobCreatePage />} />
-                  <Route path="/matching" element={<MatchingPage />} />
-                  <Route path="/diagnosis" element={<DiagnosisPage />} />
-                  <Route path="/analytics" element={<AnalyticsPage />} />
-                  <Route path="*" element={<Navigate to="/" replace />} />
-                </Routes>
-              </Suspense>
-            </PageBoundary>
-          </section>
-        </main>
-      </div>
-    </>
+        </div>
+        <div className="dialog-foot">
+          <Button tone="secondary" onClick={() => exitDialog.current?.close()}>
+            继续使用
+          </Button>
+          <Button tone="primary" disabled={exitBusy} onClick={() => void saveAndExit()}>
+            {exitBusy ? '正在保存…' : '确认退出'}
+          </Button>
+        </div>
+      </dialog>
+    </div>
   );
 }
+
 export default function App() {
   return (
-    <HashRouter>
-      <WorkspaceProvider>
+    <WorkspaceProvider>
+      <HashRouter>
         <ProductShell />
-      </WorkspaceProvider>
-    </HashRouter>
+      </HashRouter>
+    </WorkspaceProvider>
   );
 }

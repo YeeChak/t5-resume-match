@@ -63,6 +63,7 @@ async function parse(page) {
       await page.locator('#resume-next').waitFor();
       await page.locator('#resume-next').click();
       await page.locator('#job-search').waitFor();
+      await page.locator(`[data-job-id="${jobs[2].id}"]`).waitFor();
       await page.locator('#job-search').fill(`Studio ${width} Role 2`);
       assert.equal(await page.locator('.job-option').count(), 1);
       await page.locator('#job-search').fill('不存在的目标-zz-no-match');

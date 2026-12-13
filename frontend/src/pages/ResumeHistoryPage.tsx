@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Icon from '../components/Icon';
-import { Button, Feedback, NextLink } from '../components/ui';
+import { Badge, Button, Chips, Feedback, NextLink } from '../components/ui';
 import LibraryNav from '../components/LibraryNav';
 import { createApi } from '../core/api';
 import type { Resume } from '../core/contracts';
@@ -22,6 +22,8 @@ export default function ResumeHistoryPage() {
   const [notice, setNotice] = useState('');
   const [query, setQuery] = useState('');
   const [previewId, setPreviewId] = useState<string | null>(null);
+  const [showSource, setShowSource] = useState(false);
+  const versionList = useRef<HTMLDivElement>(null);
   const scope = useRef<AbortController | null>(null);
   const operation = useRef(false);
   const previewPanel = useRef<HTMLElement>(null);
@@ -124,7 +126,6 @@ export default function ResumeHistoryPage() {
       ) {
         draft.current = { ...draft.current, savedId: null, savedSnapshot: null, pendingSave: null };
       }
-      // Remove deleted versions immediately, even if the subsequent refresh fails.
       setRows((previous) => (row ? previous.filter((item) => item.id !== row.id) : []));
       setNotice(row ? '简历及关联记录已删除。' : `已清空 ${data.deleted_count} 份历史简历。`);
       await refresh(row ? offset : 0);
@@ -132,36 +133,59 @@ export default function ResumeHistoryPage() {
   }
 
   const visibleRows = rows.filter((row) =>
-    [row.name, row.education, ...row.skills, ...row.experience]
+    [row.name, row.education, ...row.skills, ...row.experience, row.raw_text]
       .join(' ')
       .toLocaleLowerCase()
       .includes(query.trim().toLocaleLowerCase()),
   );
   const preview = visibleRows.find((row) => row.id === previewId) || visibleRows[0];
+
   useEffect(() => {
     if (previewPanel.current) previewPanel.current.scrollTop = 0;
-  }, [preview?.id]);
+  }, [preview?.id, showSource]);
+
+  useEffect(() => {
+    if (versionList.current) versionList.current.scrollTop = 0;
+  }, [offset, query]);
+
+  function selectVersion(id: string) {
+    setPreviewId(id);
+    if (window.matchMedia?.('(max-width: 800px)').matches) {
+      previewPanel.current?.focus({ preventScroll: true });
+      previewPanel.current?.scrollIntoView({ block: 'start' });
+    }
+  }
+
   return (
-    <div className="page history-page">
-      <div className="page-title-row">
-        <LibraryNav kind="resume">查找、比较并管理你保存过的简历版本。</LibraryNav>
-        <div className="button-row">
-          <Button
-            tone="ghost"
-            disabled={Boolean(busy)}
-            onClick={() => void run('loading', () => refresh())}
-          >
-            刷新列表
-          </Button>
-          <Button
-            tone="danger"
-            disabled={Boolean(busy) || (!rows.length && !offset)}
-            onClick={() => void remove()}
-          >
-            清空全部
-          </Button>
-        </div>
-      </div>
+    <div className="history-page" style={{ display: 'flex', flexDirection: 'column', gap: 18 }} data-module="resume-history">
+      <LibraryNav
+        kind="resume"
+        actions={
+          <>
+            <Button
+              size="sm"
+              tone="secondary"
+              disabled={Boolean(busy)}
+              onClick={() => void run('loading', () => refresh())}
+            >
+              <Icon name="refresh" />
+              刷新列表
+            </Button>
+            <Button
+              size="sm"
+              tone="danger"
+              disabled={Boolean(busy) || (!rows.length && !offset)}
+              onClick={() => void remove()}
+            >
+              <Icon name="trash" />
+              清空全部
+            </Button>
+          </>
+        }
+      >
+        按保存时间从新到旧排列，选择一个版本查看纸面摘要、对比原文或重新打开编辑。
+      </LibraryNav>
+
       <Feedback error={error} busy={Boolean(busy)}>
         {busy === 'loading'
           ? '正在读取简历档案…'
@@ -171,178 +195,285 @@ export default function ResumeHistoryPage() {
               ? '正在删除简历及关联记录…'
               : notice}
       </Feedback>
+
       {error && (
-        <Button disabled={Boolean(busy)} onClick={() => void run('loading', () => refresh())}>
-          重试读取
-        </Button>
+        <div>
+          <Button
+            tone="secondary"
+            disabled={Boolean(busy)}
+            onClick={() => void run('loading', () => refresh())}
+          >
+            重试读取
+          </Button>
+        </div>
       )}
+
       {!rows.length && !busy && !error && (
-        <section className="product-empty">
+        <section className="empty-state">
+          <Icon name="history" />
           <h2>还没有保存的简历</h2>
-          <p>导入并确认保存后，可在这里查看和管理版本。</p>
-          <NextLink to="/resume">创建我的简历 →</NextLink>
+          <p>导入并确认保存后，可在这里管理全部简历版本。</p>
+          <NextLink to="/resume">创建我的简历</NextLink>
         </section>
       )}
+
       {rows.length > 0 && (
-        <div className="history-workspace">
-          <section className="history-list-panel panel">
-            <div className="history-toolbar">
-              <div className="history-search">
-                <label htmlFor="history-search">查找本页版本</label>
-                <input
-                  id="history-search"
-                  type="search"
-                  placeholder="姓名、技能或经历"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-              </div>
-            </div>
+        <div className="history-browser">
+          <section className="master-rail" aria-label="简历版本列表">
+            <input
+              type="search"
+              aria-label="筛选简历版本"
+              placeholder="搜索姓名、教育、技能或关键词…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+
             <div
-              className="history-list-scroll"
-              aria-busy={Boolean(busy)}
-              role="region"
-              aria-label="已保存简历版本"
-              tabIndex={0}
+              ref={versionList}
+              style={{ maxHeight: 'calc(100vh - 280px)', overflowY: 'auto', paddingRight: 4 }}
             >
-              <p className="history-list-count">
-                第 {Math.floor(offset / PAGE_SIZE) + 1} 页 · {visibleRows.length} / {rows.length}{' '}
-                份版本，按保存顺序由新到旧
-              </p>
-              <ul className="history-version-list">
-                {visibleRows.map((row) => (
-                  <li key={row.id} data-selected={row.id === preview?.id}>
-                    <button
-                      className="history-select"
-                      type="button"
-                      aria-label={row.name || '未命名简历'}
-                      aria-pressed={row.id === preview?.id}
-                      onClick={() => setPreviewId(row.id)}
-                    >
-                      <span className="history-version-title">
-                        <strong>{row.name || '未命名简历'}</strong>
-                        {row.id === state.resumeId && <small>当前使用</small>}
-                      </span>
-                      <span className="history-version-excerpt">
-                        {row.education || '教育背景待补充'}
-                      </span>
-                      <small title={row.id}>版本 …{row.id.slice(-8)}</small>
-                    </button>
-                    <div className="history-row-actions">
-                      <Button tone="ghost" disabled={Boolean(busy)} onClick={() => void open(row)}>
-                        打开简历 →
-                      </Button>
-                      <Button
-                        tone="danger"
-                        aria-label={`删除简历 ${row.name || '未命名简历'}`}
-                        disabled={Boolean(busy)}
-                        onClick={() => void remove(row)}
+              <ul className="master-list history-version-list">
+                {visibleRows.map((row) => {
+                  const isActive = preview?.id === row.id;
+                  const isCurrent = row.id === state.resumeId;
+                  return (
+                    <li key={row.id}>
+                      <div
+                        className={`master-item ${isActive ? 'is-selected' : ''}`}
+                        data-selected={isActive}
+                        title={row.id}
                       >
-                        删除
-                      </Button>
-                    </div>
-                  </li>
-                ))}
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                          <button
+                            type="button"
+                            aria-pressed={isActive}
+                            style={{
+                              border: 'none',
+                              background: 'transparent',
+                              textAlign: 'left',
+                              padding: 0,
+                              font: 'inherit',
+                              fontWeight: 600,
+                              color: 'var(--ink-primary)',
+                            }}
+                            onClick={() => selectVersion(row.id)}
+                          >
+                            {row.name || '未命名简历'}
+                          </button>
+                          {isCurrent && <Badge tone="accent">当前使用</Badge>}
+                        </div>
+                        <div className="master-item-sub">
+                          <span>
+                            {row.education || '教育背景待补充'} · {row.skills.length} 项技能 ·{' '}
+                            {row.experience.length} 段经历
+                          </span>
+                        </div>
+                        <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+                          <Button
+                            size="sm"
+                            tone="ghost"
+                            disabled={Boolean(busy)}
+                            onClick={() => void open(row)}
+                          >
+                            打开简历 →
+                          </Button>
+                          <Button
+                            size="sm"
+                            tone="danger"
+                            disabled={Boolean(busy)}
+                            aria-label={`删除简历 ${row.name || '未命名简历'}`}
+                            onClick={() => void remove(row)}
+                          >
+                            删除
+                          </Button>
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
               {!visibleRows.length && (
-                <p className="compact-empty">本页没有相符版本，请调整关键词或翻页查找。</p>
+                <p className="jump-empty">没有匹配 “{query.trim()}” 的简历版本</p>
               )}
             </div>
+
+            {(offset > 0 || hasNext) && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  paddingTop: 10,
+                  borderTop: '1px solid var(--border-hairline)',
+                }}
+              >
+                <Button
+                  size="sm"
+                  tone="secondary"
+                  disabled={Boolean(busy) || offset === 0}
+                  onClick={() => void run('loading', () => refresh(Math.max(0, offset - PAGE_SIZE)))}
+                >
+                  上一页
+                </Button>
+                <span className="tabular history-list-count" style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
+                  第 {Math.floor(offset / PAGE_SIZE) + 1} 页
+                </span>
+                <Button
+                  size="sm"
+                  tone="secondary"
+                  disabled={Boolean(busy) || !hasNext}
+                  onClick={() => void run('loading', () => refresh(offset + PAGE_SIZE))}
+                >
+                  下一页 →
+                </Button>
+              </div>
+            )}
           </section>
+
           <aside
-            className="history-detail panel"
+            className="detail-sheet"
+            id="resume-preview"
             aria-label="版本预览"
             ref={previewPanel}
             tabIndex={0}
           >
-            <div className="detail-title-row">
-              <h2>版本预览</h2>
-              {preview && (
-                <Button
-                  tone="secondary"
-                  disabled={Boolean(busy)}
-                  onClick={() => void open(preview)}
-                >
-                  编辑简历
-                </Button>
-              )}
-            </div>
-            {preview ? (
-              <>
-                <header>
-                  <h3>{preview.name || '未命名简历'}</h3>
-                  <p>
-                    版本 …{preview.id.slice(-8)}
-                    <span className="saved-badge">
-                      {preview.id === state.resumeId ? '当前使用' : '已保存'}
-                    </span>
+            <div className="detail-sheet-head">
+              <div>
+                <span className="section-label">版本预览</span>
+                <h2>{preview ? preview.name || '未命名简历' : '版本预览'}</h2>
+                {preview && (
+                  <p className="tabular" style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 4 }}>
+                    版本 ID …{preview.id.slice(-8)} ·{' '}
+                    {preview.id === state.resumeId ? '当前使用' : '已保存'}
                   </p>
-                </header>
-                <section>
-                  <h3>
-                    <Icon name="education" />
-                    教育背景
-                  </h3>
-                  <p>{preview.education || '教育背景待补充'}</p>
-                </section>
-                <section>
-                  <h3>
-                    <Icon name="diagnosis" />
-                    技能摘要
-                  </h3>
-                  <p>{preview.skills.join('、') || '尚未填写技能'}</p>
-                </section>
-                <section>
-                  <h3>
-                    <Icon name="jobs" />
-                    重点经历
-                  </h3>
-                  {preview.experience.length ? (
-                    preview.experience.map((text, i) => <p key={i}>{text}</p>)
-                  ) : (
-                    <p>尚未填写经历</p>
-                  )}
-                </section>
-                <footer className="inline-actions">
+                )}
+              </div>
+              {preview && (
+                <div style={{ display: 'flex', gap: 8 }}>
                   <Button
+                    size="sm"
+                    tone="secondary"
+                    aria-pressed={showSource}
+                    onClick={() => setShowSource(!showSource)}
+                  >
+                    {showSource ? '查看摘要' : '查看原文'}
+                  </Button>
+                  <Button
+                    size="sm"
                     tone="primary"
                     disabled={Boolean(busy)}
                     onClick={() => void open(preview)}
                   >
-                    打开所选简历 <Icon name="arrow" />
+                    编辑简历
                   </Button>
+                </div>
+              )}
+            </div>
+
+            {preview ? (
+              <>
+                {showSource ? (
+                  <section style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <h3 className="doc-section-kicker">简历原文</h3>
+                    <p className="detail-prose">{preview.raw_text || '这个版本未保存原文。'}</p>
+                  </section>
+                ) : (
+                  <>
+                    <section style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <h3 className="doc-section-kicker">教育背景</h3>
+                      <p className="detail-prose">{preview.education || '教育背景待补充'}</p>
+                    </section>
+                    <section style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      <h3 className="doc-section-kicker">技能摘要</h3>
+                      {preview.skills.length ? (
+                        <Chips values={preview.skills} />
+                      ) : (
+                        <p style={{ fontSize: 13, color: 'var(--ink-muted)' }}>尚未填写技能</p>
+                      )}
+                    </section>
+                    <section style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      <h3 className="doc-section-kicker">重点经历</h3>
+                      {preview.experience.length ? (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                          {preview.experience.map((text, i) => (
+                            <div
+                              key={i}
+                              style={{
+                                paddingLeft: 14,
+                                borderLeft: '2px solid var(--border-subtle)',
+                              }}
+                            >
+                              <span
+                                className="tabular"
+                                style={{
+                                  fontFamily: 'var(--font-mono)',
+                                  fontSize: 11,
+                                  color: 'var(--ink-muted)',
+                                }}
+                              >
+                                经历 {String(i + 1).padStart(2, '0')}
+                              </span>
+                              <p className="detail-prose">{text}</p>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p style={{ fontSize: 13, color: 'var(--ink-muted)' }}>尚未填写经历</p>
+                      )}
+                    </section>
+                  </>
+                )}
+
+                <footer
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    paddingTop: 14,
+                    borderTop: '1px solid var(--border-hairline)',
+                  }}
+                >
                   <Button
-                    tone="danger"
-                    disabled={Boolean(busy)}
-                    onClick={() => void remove(preview)}
+                    size="sm"
+                    tone="ghost"
+                    onClick={() => {
+                      const selected = versionList.current?.querySelector<HTMLButtonElement>(
+                        '[aria-pressed="true"]',
+                      );
+                      selected?.focus();
+                      selected?.scrollIntoView({ block: 'center' });
+                    }}
                   >
-                    <Icon name="trash" />
-                    删除所选版本
+                    返回列表
                   </Button>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <Button
+                      size="sm"
+                      tone="danger"
+                      disabled={Boolean(busy)}
+                      onClick={() => void remove(preview)}
+                    >
+                      删除此版本
+                    </Button>
+                    <Button
+                      size="sm"
+                      tone="primary"
+                      disabled={Boolean(busy)}
+                      onClick={() => void open(preview)}
+                    >
+                      打开简历 →
+                    </Button>
+                  </div>
                 </footer>
               </>
             ) : (
-              <p className="helper-text">没有相符版本，请调整关键词。</p>
+              <p style={{ fontSize: 13.5, color: 'var(--ink-muted)' }}>
+                在左侧选择一个简历版本即可查看完整摘要与原文。
+              </p>
             )}
           </aside>
         </div>
-      )}
-      {(offset > 0 || hasNext) && (
-        <nav className="history-toolbar" aria-label="简历档案分页">
-          <Button
-            disabled={Boolean(busy) || offset === 0}
-            onClick={() => void run('loading', () => refresh(Math.max(0, offset - PAGE_SIZE)))}
-          >
-            ← 上一页
-          </Button>
-          <span>第 {Math.floor(offset / PAGE_SIZE) + 1} 页</span>
-          <Button
-            disabled={Boolean(busy) || !hasNext}
-            onClick={() => void run('loading', () => refresh(offset + PAGE_SIZE))}
-          >
-            下一页 →
-          </Button>
-        </nav>
       )}
     </div>
   );

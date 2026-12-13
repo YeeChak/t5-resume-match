@@ -14,7 +14,7 @@ import {
 } from '../modules/jobs/draft';
 import LibraryNav from '../components/LibraryNav';
 import ScreenshotImport from '../components/ScreenshotImport';
-import { Button, Feedback } from '../components/ui';
+import { Badge, Button, Feedback } from '../components/ui';
 import Icon from '../components/Icon';
 import cpp from '../demo/fixtures/job-cpp';
 import go from '../demo/fixtures/job-go';
@@ -36,6 +36,7 @@ const groups: { name: string; fields: JobField[] }[] = [
   { name: '职责与要求', fields: ['responsibilities', 'requirements', 'preferred_qualifications'] },
   { name: '技能与工具', fields: ['skills', 'tools'] },
 ];
+
 const multiline = new Set<JobField>([
   'responsibilities',
   'requirements',
@@ -50,10 +51,24 @@ export default function JobCreatePage() {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [invalid, setInvalid] = useState<JobField | null>(null);
+  const [imageKey, setImageKey] = useState(0);
+
+  useEffect(() => {
+    if (invalid) document.getElementById(`jobs-${invalid}`)?.focus();
+  }, [invalid, error]);
+
+  const fail = (field: JobField, message: string): never => {
+    setTab(groups.findIndex((group) => group.fields.includes(field)));
+    setInvalid(field);
+    throw Error(message);
+  };
+
   const documentPicker = useRef<HTMLInputElement>(null);
   const api = useRef<Api | null>(null);
   const alive = useRef(false);
   const locked = useRef(false);
+
   useEffect(() => {
     const abort = new AbortController();
     api.current = createApi({ signal: abort.signal });
@@ -63,10 +78,13 @@ export default function JobCreatePage() {
       abort.abort();
     };
   }, []);
+
   useEffect(() => {
     jobDraft.current = draft;
   }, [draft, jobDraft]);
+
   const dirty = jobDraftDirty(draft);
+
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
       if (dirty) {
@@ -77,7 +95,12 @@ export default function JobCreatePage() {
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
-  const edit = (key: JobField, value: string) =>
+
+  const edit = (key: JobField, value: string) => {
+    if (invalid) {
+      setError('');
+      setInvalid(null);
+    }
     setDraft((previous) => ({
       ...previous,
       values: { ...previous.values, [key]: value },
@@ -86,11 +109,14 @@ export default function JobCreatePage() {
           ? previous.protectedFields
           : [...new Set([...previous.protectedFields, key])],
     }));
+  };
+
   async function task(kind: string, work: () => Promise<void>) {
     if (locked.current || !api.current) return;
     locked.current = true;
     setBusy(kind);
     setError('');
+    setInvalid(null);
     setNotice('');
     try {
       await work();
@@ -101,6 +127,7 @@ export default function JobCreatePage() {
       if (alive.current) setBusy('');
     }
   }
+
   const recognize = (file?: File) =>
     task('recognize', async () => {
       let body: FormData | { raw_text: string };
@@ -124,7 +151,10 @@ export default function JobCreatePage() {
         ),
       );
       setNotice('已识别为可编辑草稿。手动填写过的字段保持不变，可逐项采用本次建议。');
+      if (window.matchMedia?.('(max-width: 1000px)').matches)
+        requestAnimationFrame(() => document.getElementById('jobs-title')?.focus());
     });
+
   const importDocument = (file?: File) =>
     task('document', async () => {
       if (!file) return;
@@ -142,85 +172,81 @@ export default function JobCreatePage() {
         synthetic: false,
         values: { ...previous.values, jd_text: response.data.raw_text },
       }));
-      setNotice('文档文字已导入。点击“用 AI 识别岗位”提取字段，或直接手动填写。');
+      setNotice('已导入文档原文。点击“用 AI 识别岗位”即可提取字段。');
     });
+
   const save = () =>
     task('save', async () => {
-      const payload = jobPayload(draft);
-      if (
-        !payload.title.trim() ||
-        !(
-          payload.jd_text.trim() ||
-          payload.responsibilities?.trim() ||
-          payload.requirements?.trim()
-        )
-      )
-        throw Error('请填写岗位名称，并补充职责、任职要求或原文。');
-      if (payload.source_url) {
-        let link: URL;
+      if (!draft.values.title.trim()) fail('title', '请填写岗位名称。');
+      const url = draft.values.source_url.trim();
+      if (url) {
         try {
-          link = new URL(payload.source_url);
+          const parsed = new URL(url);
+          if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password)
+            throw Error('invalid');
         } catch {
-          throw Error('岗位链接请填写完整的 http:// 或 https:// 地址。');
+          fail('source_url', '岗位链接请填写不含账号密码的 http:// 或 https:// 地址。');
         }
-        if (!['http:', 'https:'].includes(link.protocol) || link.username || link.password)
-          throw Error('岗位链接请填写不含账号密码的 http:// 或 https:// 地址。');
       }
+      const payload = jobPayload(draft);
+      if (!payload.jd_text.trim()) throw Error('请先提供岗位原文或填写任职要求。');
       const snapshot = JSON.stringify(payload);
       let id = draft.savedSnapshot === snapshot ? draft.savedId : null;
       if (!id) {
-        const response = await api.current!.request<JD>('/api/v1/jobs', {
-          method: 'POST',
-          body: payload,
-        });
+        const created = await api.current!.createJob(payload);
         if (!alive.current) return;
-        id = response.data.id;
-        if (typeof id !== 'string' || !id) throw Error('保存响应缺少岗位标识，请刷新岗位库核对。');
+        id = created.data.id;
         setDraft((previous) => ({ ...previous, savedId: id, savedSnapshot: snapshot }));
       }
-      const saved = await api.current!.request<JD>('/api/v1/jobs/' + encodeURIComponent(id!));
-      if (saved.data.id !== id) throw Error('保存后的岗位校验失败，请重试读取。');
+      const saved = await api.current!.request<JD>('/api/v1/jobs/' + encodeURIComponent(id));
       if (!alive.current) return;
       if (jobLibrary.current) {
         jobLibrary.current = {
           ...jobLibrary.current,
-          jobs: [...jobLibrary.current.jobs.filter((row) => row.id !== id), saved.data],
+          jobs: [
+            saved.data,
+            ...jobLibrary.current.jobs.filter((row) => row.id !== saved.data.id),
+          ],
         };
       }
-      store.updateSelection({ jdId: id, isMock: true });
+      store.updateSelection({ jdId: saved.data.id });
+      jobDraft.current = null;
       navigate('/jobs');
     });
+
   return (
-    <div className="job-create-page" data-module="jobs-create">
-      <div className="page-title-row">
-        <LibraryNav kind="jobs" editing={Boolean(draft.sourceRecord)}>
-          {draft.sourceRecord
-            ? '正在编辑已保存岗位。修改后保存为新版本，原岗位仍保留在库中。'
-            : '导入岗位要求，核对后保存；也可以直接手动填写。'}
-        </LibraryNav>
-      </div>
-      <Feedback error={error} busy={Boolean(busy)}>
-        {busy
-          ? {
-              document: '正在提取文档文字…',
-              recognize: '正在识别岗位要求…',
-              save: '正在保存岗位…',
-            }[busy]
-          : notice}
+    <div className="job-create-page" style={{ display: 'flex', flexDirection: 'column', gap: 18 }} data-module="jobs-create">
+      <LibraryNav kind="jobs" editing={Boolean(draft.sourceRecord)}>
+        粘贴招聘原文、导入文档或上传截图，核对结构化字段后保存到岗位库。
+      </LibraryNav>
+
+      <Feedback id="job-create-status" error={invalid ? '' : error} busy={Boolean(busy)}>
+        {busy === 'recognize'
+          ? '正在识别岗位要求…'
+          : busy === 'document'
+            ? '正在读取文档原文…'
+            : busy === 'save'
+              ? '正在保存岗位…'
+              : notice}
       </Feedback>
-      <div className="job-editor-grid">
-        <section className="job-source-panel panel">
-          <div className="section-heading">
-            <h2>岗位原文</h2>
+
+      <div className="resume-grid is-source-mode">
+        <section className="resume-source-workspace" aria-labelledby="job-source-title">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+            <h2 id="job-source-title" style={{ fontFamily: 'var(--font-display)', fontSize: 22 }}>
+              岗位原文
+            </h2>
             <Button
+              size="sm"
               tone="secondary"
               disabled={Boolean(busy)}
               onClick={() => documentPicker.current?.click()}
             >
               <Icon name="upload" />
-              上传文档
+              导入文档
             </Button>
           </div>
+
           <input
             hidden
             ref={documentPicker}
@@ -233,47 +259,70 @@ export default function JobCreatePage() {
               e.target.value = '';
             }}
           />
-          <ScreenshotImport subject="岗位" busy={Boolean(busy)} onRecognize={recognize} />
-          <label htmlFor="jobs-text">岗位原文（保留备查）</label>
-          <textarea
-            id="jobs-text"
-            value={draft.values.jd_text}
-            maxLength={50000}
-            rows={15}
-            readOnly={Boolean(busy)}
-            placeholder="在这里粘贴岗位介绍、职责和任职要求…"
-            onChange={(e) => edit('jd_text', e.target.value)}
+
+          <div className="field-group">
+            <label className="sr-only" htmlFor="jobs-text">
+              岗位原文（保留备查）
+            </label>
+            <textarea
+              id="jobs-text"
+              value={draft.values.jd_text}
+              maxLength={50000}
+              rows={9}
+              readOnly={Boolean(busy)}
+              placeholder="在这里粘贴岗位介绍、职责和任职要求…"
+              onChange={(e) => edit('jd_text', e.target.value)}
+            />
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+              <span className="tabular" style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                {draft.values.jd_text.length.toLocaleString()} / 50,000 字符 · PDF / DOCX / TXT
+              </span>
+              <Button
+                size="sm"
+                tone="secondary"
+                disabled={Boolean(busy) || !draft.values.jd_text.trim()}
+                onClick={() => void recognize()}
+              >
+                <Icon name="diagnosis" />
+                用 AI 识别岗位
+              </Button>
+            </div>
+          </div>
+
+          <ScreenshotImport
+            key={imageKey}
+            subject="岗位"
+            busy={Boolean(busy)}
+            onRecognize={recognize}
           />
-          <p className="helper-text">
-            {draft.values.jd_text.length} / 50000 字符 · 文档支持 PDF / DOCX / TXT，最大 10 MB
-          </p>
-          <Button
-            tone="primary"
-            disabled={Boolean(busy) || !draft.values.jd_text.trim()}
-            onClick={() => void recognize()}
-          >
-            用 AI 识别岗位
-          </Button>
-          <details className="job-demo-options">
-            <summary>使用合成示例</summary>
-            <p>只填入原文，识别与保存均需主动发起。</p>
-            <div className="inline-actions">
+
+          <details style={{ fontSize: 13, color: 'var(--ink-secondary)' }}>
+            <summary style={{ cursor: 'pointer', fontWeight: 500 }}>使用合成示例</summary>
+            <p style={{ fontSize: 12, color: 'var(--ink-muted)', margin: '6px 0 8px' }}>
+              只填入原文，识别与保存均需主动发起。
+            </p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
               {[cpp, go, ml].map((sample) => (
                 <Button
                   key={sample.id}
+                  size="sm"
+                  tone="secondary"
                   id={`jobs-demo-${sample.id}`}
                   disabled={Boolean(busy)}
                   onClick={() => {
                     if (dirty && !window.confirm('填入示例会替换当前草稿，是否继续？')) return;
                     setDraft({
                       ...emptyJobDraft(),
+                      synthetic: true,
                       values: {
                         ...emptyJobDraft().values,
                         title: sample.title,
                         jd_text: sample.text,
                       },
-                      synthetic: true,
                     });
+                    setImageKey((k) => k + 1);
+                    setError('');
+                    setNotice(`已填入合成示例：${sample.title}`);
                   }}
                 >
                   {sample.title}
@@ -282,18 +331,28 @@ export default function JobCreatePage() {
             </div>
           </details>
         </section>
+
         <form
-          className="job-fields-panel panel"
+          className="detail-sheet"
           onSubmit={(event) => {
             event.preventDefault();
             void save();
           }}
         >
-          <div className="section-heading">
-            <h2>确认岗位内容</h2>
-            <span className="status-badge">{draft.synthetic ? '合成演示' : '待核对'}</span>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 24 }}>确认岗位内容</h2>
+            <Badge tone={draft.synthetic ? 'warn' : dirty ? 'accent' : 'neutral'}>
+              {draft.synthetic
+                ? '合成演示'
+                : dirty
+                  ? '草稿未保存'
+                  : draft.savedId
+                    ? '已保存'
+                    : '可直接填写'}
+            </Badge>
           </div>
-          <div className="job-editor-tabs" role="tablist" aria-label="岗位字段分组">
+
+          <div className="segmented" role="tablist" aria-label="岗位字段分组" style={{ width: 'fit-content' }}>
             {groups.map((group, index) => (
               <button
                 key={group.name}
@@ -302,23 +361,58 @@ export default function JobCreatePage() {
                 id={`job-editor-tab-${index}`}
                 aria-controls="job-editor-fields"
                 aria-selected={index === tab}
+                tabIndex={index === tab ? 0 : -1}
+                onKeyDown={(event) => {
+                  const next = {
+                    ArrowRight: (index + 1) % groups.length,
+                    ArrowLeft: (index - 1 + groups.length) % groups.length,
+                    Home: 0,
+                    End: groups.length - 1,
+                  }[event.key];
+                  if (typeof next !== 'number') return;
+                  event.preventDefault();
+                  setTab(next);
+                  document.getElementById(`job-editor-tab-${next}`)?.focus();
+                }}
                 onClick={() => setTab(index)}
               >
-                {group.name}
+                {group.name}{' '}
+                <span className="tabular" style={{ opacity: 0.65, fontSize: 12 }} aria-hidden="true">
+                  {group.fields.filter((key) => draft.values[key].trim()).length}/
+                  {group.fields.length}
+                </span>
               </button>
             ))}
           </div>
-          <div id="job-editor-fields" role="tabpanel" aria-labelledby={`job-editor-tab-${tab}`}>
+
+          <div
+            id="job-editor-fields"
+            style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
+            role="tabpanel"
+            aria-labelledby={`job-editor-tab-${tab}`}
+          >
             {groups[tab].fields.map((key) => (
-              <div className="job-editor-field" key={key}>
-                <label htmlFor={`jobs-${key}`}>
-                  {jobLabels[key]}
-                  {draft.protectedFields.includes(key) && <small>已手动编辑</small>}
-                </label>
+              <div className="field-group" key={key} data-field={key}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <label htmlFor={`jobs-${key}`}>
+                    {jobLabels[key]}
+                    {key === 'title' && (
+                      <span style={{ marginLeft: 6, fontSize: 11.5, color: 'var(--accent)' }} aria-hidden="true">
+                        必填
+                      </span>
+                    )}
+                  </label>
+                  {draft.protectedFields.includes(key) && !draft.sourceRecord && (
+                    <Badge tone="neutral">已手动编辑</Badge>
+                  )}
+                </div>
+
                 {multiline.has(key) ? (
                   <textarea
                     id={`jobs-${key}`}
-                    rows={6}
+                    aria-invalid={invalid === key}
+                    aria-describedby={invalid === key ? 'job-field-error' : undefined}
+                    rows={5}
                     maxLength={12000}
                     value={draft.values[key]}
                     readOnly={Boolean(busy)}
@@ -327,6 +421,10 @@ export default function JobCreatePage() {
                 ) : (
                   <input
                     id={`jobs-${key}`}
+                    type="text"
+                    aria-required={key === 'title'}
+                    aria-invalid={invalid === key}
+                    aria-describedby={invalid === key ? 'job-field-error' : undefined}
                     maxLength={
                       key === 'skills' || key === 'tools'
                         ? 50000
@@ -340,41 +438,81 @@ export default function JobCreatePage() {
                     onChange={(e) => edit(key, e.target.value)}
                   />
                 )}
+
+                {invalid === key && (
+                  <p className="feedback err" id="job-field-error" role="alert" data-error="true">
+                    {error}
+                  </p>
+                )}
+
                 {draft.candidate &&
                   draft.protectedFields.includes(key) &&
                   draft.candidate[key] !== draft.values[key] && (
-                    <details className="job-field-suggestion">
-                      <summary>查看本次识别建议</summary>
-                      <p>{draft.candidate[key] || '未识别到内容'}</p>
-                      <Button
-                        disabled={Boolean(busy)}
-                        onClick={() => edit(key, draft.candidate![key])}
-                      >
-                        采用此字段
-                      </Button>
-                    </details>
+                    <div
+                      style={{
+                        padding: '10px 14px',
+                        borderRadius: 10,
+                        background: 'var(--accent-soft)',
+                        border: '1px solid var(--accent-border)',
+                        fontSize: 13,
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                        <strong style={{ color: 'var(--accent)' }}>AI 识别建议</strong>
+                        <Button
+                          size="sm"
+                          tone="primary"
+                          disabled={Boolean(busy)}
+                          onClick={() =>
+                            setDraft((previous) => ({
+                              ...previous,
+                              values: { ...previous.values, [key]: previous.candidate![key] },
+                            }))
+                          }
+                        >
+                          采用建议
+                        </Button>
+                      </div>
+                      <p>{draft.candidate[key] || '（空）'}</p>
+                    </div>
                   )}
               </div>
             ))}
           </div>
-          <div className="job-editor-footer">
-            <Button tone="primary" type="submit" disabled={Boolean(busy)}>
-              {draft.sourceRecord && dirty ? '保存新版本并选中' : '保存并选中'}
-            </Button>
+
+          <footer
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              flexWrap: 'wrap',
+              paddingTop: 16,
+              borderTop: '1px solid var(--border-hairline)',
+            }}
+          >
             <Button
+              tone="ghost"
               disabled={Boolean(busy)}
               onClick={() => {
-                if (!dirty || window.confirm('清空当前草稿？已保存的岗位不会删除。')) {
-                  setDraft(emptyJobDraft());
-                  setNotice('');
-                  setError('');
-                }
+                if (dirty && !window.confirm('清空当前岗位草稿？')) return;
+                setDraft(emptyJobDraft());
+                setImageKey((k) => k + 1);
+                setError('');
+                setNotice('');
               }}
             >
-              新建空白岗位
+              清空草稿
             </Button>
-          </div>
-          <p className="helper-text">未填写的事实保持空白；只有保存后才会加入岗位库并用于匹配。</p>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <Button tone="secondary" disabled={Boolean(busy)} onClick={() => navigate('/jobs')}>
+                返回岗位库
+              </Button>
+              <Button id="jobs-save" type="submit" tone="primary" disabled={Boolean(busy)}>
+                {busy === 'save' ? '保存中…' : draft.sourceRecord ? '保存新版本并选中' : '保存并选中'}
+              </Button>
+            </div>
+          </footer>
         </form>
       </div>
     </div>

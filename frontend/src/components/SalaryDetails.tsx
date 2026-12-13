@@ -131,7 +131,7 @@ export default function SalaryDetails({ group, label }: { group: SalaryGroup; la
             aria-label={`${currentDirection}岗位薪资区间图`}
           >
             <p className="salary-range-legend">
-              蓝线左端为下限，右端为上限；固定金额为圆点。同方向翻页时刻度保持一致。
+              线段两端表示薪资下限和上限，圆点表示固定金额。同一方向翻页时刻度保持一致。
             </p>
             <div className="analytics-salary-axis">
               {[0, 1, 2, 3, 4].map((tick) => (
@@ -149,6 +149,9 @@ export default function SalaryDetails({ group, label }: { group: SalaryGroup; la
                   </strong>
                 </div>
                 <div className="analytics-salary-track" aria-hidden="true">
+                  {[25, 50, 75].map((percent) => (
+                    <span key={percent} className="salary-tick" style={{ left: `${percent}%` }} />
+                  ))}
                   <span
                     className={`analytics-salary-range ${row.lower === row.upper ? 'is-point' : ''}`}
                     style={{

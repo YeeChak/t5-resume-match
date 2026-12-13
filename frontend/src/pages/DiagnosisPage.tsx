@@ -1,200 +1,477 @@
-import PairSelector from '../components/PairSelector';
+import PairSelector, { AnalysisStart } from '../components/PairSelector';
 import Icon from '../components/Icon';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { connectDiagnosis, type DiagnosisController } from '../modules/diagnosis/controller.ts';
-import { useController } from '../core/WorkspaceContext';
+import { useController, useWorkspace } from '../core/WorkspaceContext';
+import { createApi } from '../core/api';
+import type { Resume } from '../core/contracts';
+import { applyRewriteToExperiences } from '../core/resumeApply';
+import { computeDiff, extractFactMarkers, splitByFactMarkers } from '../core/diff';
 import {
   diagnosisNote,
   jobSuggestion,
   naturalRewrite,
   splitSuggestion,
 } from '../core/presentation.ts';
-import { Button, Empty, Feedback, NextLink, PageHeading } from '../components/ui';
+import { Badge, Button, Feedback, NextLink, PageHeading } from '../components/ui';
 
 const start = (controller: DiagnosisController) => {
   void controller.startRequested();
 };
-function Suggestion({ text }: { text: string }) {
-  const parts = splitSuggestion(text);
-  if (!parts)
-    return <p className="suggestion-text">{diagnosisNote(text.replace(/^【岗位建议】/, ''))}</p>;
-  return (
-    <article className="suggestion-entry">
-      <div className="suggestion-compare">
-        <section>
-          <h3>原文</h3>
-          <p>{parts.original}</p>
-        </section>
-        <section>
-          <h3>
-            建议表达{' '}
-            <small className="ai-label">
-              <Icon name="diagnosis" />
-              AI 建议
-            </small>
-          </h3>
-          <p>
-            {naturalRewrite(parts.suggested)
-              .split(/(【(?:待补充|待核实|待确认)[^】]*】)/g)
-              .map((part, i) =>
-                /^【(?:待补充|待核实|待确认)/.test(part) ? (
-                  <mark key={i}>{part}</mark>
-                ) : (
-                  <span key={i}>{part}</span>
-                ),
-              )}
-          </p>
-        </section>
-      </div>
-      <p className="suggestion-reason">
-        <span>
-          <Icon name="info" />
-          为什么这样改
-        </span>
-        {diagnosisNote(parts.reason)}
-      </p>
-    </article>
+
+function renderWithMarkers(text: string) {
+  return splitByFactMarkers(text).map((part, i) =>
+    part.isMarker ? (
+      <mark key={i} className="diff-marker verify-flag">
+        {part.text}
+      </mark>
+    ) : (
+      <span key={i}>{part.text}</span>
+    ),
   );
 }
+
 function SuggestionWorkbench({ suggestions }: { suggestions: string[] }) {
-  const unique = [...new Set(suggestions)];
+  const { state: workspace, draft, store } = useWorkspace();
+  const navigate = useNavigate();
+
+  const unique = [...new Set(suggestions.filter((s) => s.trim()))];
   const keywords = unique.filter((text) => text.startsWith('【关键词·待核实】'));
-  const reminders = unique.filter(
+  const rewrites = unique
+    .map((text) => ({ raw: text, parts: splitSuggestion(text) }))
+    .filter((item) => item.parts !== null);
+  const actions = unique.filter(
     (text) =>
-      !text.startsWith('【岗位建议】') &&
       !text.startsWith('【关键词·待核实】') &&
-      !splitSuggestion(text),
+      !text.startsWith('【风险提醒】') &&
+      !text.startsWith('【提醒】') &&
+      !text.includes('不要虚构') &&
+      !splitSuggestion(text) &&
+      Boolean(diagnosisNote(text)),
   );
-  const groups = [
-    { kind: 'experience', name: '经历表达', items: unique.filter((text) => splitSuggestion(text)) },
-    {
-      kind: 'jobs',
-      name: '岗位重点',
-      items: unique.filter((text) => text.startsWith('【岗位建议】') && !splitSuggestion(text)),
-    },
-  ].filter((group) => group.items.length || (group.kind === 'jobs' && keywords.length));
-  const [groupIndex, setGroupIndex] = useState(0);
-  const [itemIndex, setItemIndex] = useState(0);
-  const group = groups[groupIndex];
-  const current = group?.items[itemIndex];
+  const reminders = unique.filter(
+    (text) => text.startsWith('【风险提醒】') || text.startsWith('【提醒】'),
+  );
+
+  const [section, setSection] = useState<'rewrites' | 'actions'>(
+    rewrites.length > 0 ? 'rewrites' : 'actions',
+  );
+  const [activeIdx, setActiveIdx] = useState(0);
+  const [viewMode, setViewMode] = useState<'compare' | 'diff'>('compare');
+  const [reviewed, setReviewed] = useState<number[]>([]);
+  const [applied, setApplied] = useState<number[]>([]);
+  const [rejected, setRejected] = useState<number[]>([]);
+  const [copyStatus, setCopyStatus] = useState('');
+  const [applyBusy, setApplyBusy] = useState(false);
+  const [applyMessage, setApplyMessage] = useState('');
+
+  const clampedIdx = Math.min(activeIdx, Math.max(0, rewrites.length - 1));
+  const activeItem = rewrites[clampedIdx] ?? null;
+
+  useEffect(() => {
+    if (!rewrites.length || section !== 'rewrites') return;
+    const onKey = (event: KeyboardEvent) => {
+      const tag = (event.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        setActiveIdx((v) => Math.min(rewrites.length - 1, v + 1));
+      } else if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        setActiveIdx((v) => Math.max(0, v - 1));
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [rewrites.length, section]);
+
+  async function copyText(value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopyStatus('已复制');
+      setTimeout(() => setCopyStatus(''), 1800);
+    } catch {
+      setCopyStatus('复制失败');
+    }
+  }
+
+  async function applyToDraftAndOpen(original: string, rewrite: string) {
+    if (!workspace.resumeId) {
+      navigate('/resume');
+      return;
+    }
+    setApplyBusy(true);
+    setApplyMessage('');
+    try {
+      const api = createApi();
+      const { data: resume } = await api.request<Resume>(
+        `/api/v1/resumes/${encodeURIComponent(workspace.resumeId)}`,
+      );
+      const { next } = applyRewriteToExperiences(resume.experience || [], original, rewrite);
+      draft.current = {
+        values: {
+          raw_text: resume.raw_text,
+          name: resume.name || '',
+          education: resume.education || '',
+          skills: (resume.skills || []).join('\n'),
+          experience: next,
+        },
+        savedId: resume.id,
+        savedSnapshot: null,
+        reviewed: false,
+        imported: true,
+        protectedFields: ['name', 'education', 'skills', 'experience'],
+        candidate: null,
+        aiStatus: 'idle',
+        parseMock: null,
+        pendingSave: null,
+      };
+      navigate('/resume');
+    } catch (err) {
+      setApplyMessage(err instanceof Error ? err.message : '读取当前简历失败');
+    } finally {
+      setApplyBusy(false);
+    }
+  }
+
+  async function applyAndSaveDirect(index: number, original: string, rewrite: string) {
+    if (!workspace.resumeId) return;
+    setApplyBusy(true);
+    setApplyMessage('');
+    try {
+      const api = createApi();
+      const { data: resume } = await api.request<Resume>(
+        `/api/v1/resumes/${encodeURIComponent(workspace.resumeId)}`,
+      );
+      const { next, appliedIndex } = applyRewriteToExperiences(
+        resume.experience || [],
+        original,
+        rewrite,
+      );
+      const { data: saved } = await api.request<Resume>('/api/v1/resumes', {
+        method: 'POST',
+        body: {
+          raw_text: resume.raw_text,
+          name: resume.name,
+          education: resume.education,
+          skills: resume.skills,
+          experience: next,
+        },
+      });
+      store.updateSelection({ resumeId: saved.id });
+      setApplied((prev) => (prev.includes(index) ? prev : [...prev, index]));
+      setReviewed((prev) => (prev.includes(index) ? prev : [...prev, index]));
+      setApplyMessage(`已直接应用到经历 #${appliedIndex + 1} 并保存为新简历版本。`);
+    } catch (err) {
+      setApplyMessage(err instanceof Error ? err.message : '保存新版本失败，请重试。');
+    } finally {
+      setApplyBusy(false);
+    }
+  }
+
   return (
-    <div className="optimization-workbench">
-      {groups.length > 0 && (
-        <nav className="suggestion-categories" aria-label="建议分类">
-          {groups.map((entry, index) => (
-            <Button
-              tone="ghost"
-              key={entry.name}
-              aria-pressed={index === groupIndex}
-              onClick={() => {
-                setGroupIndex(index);
-                setItemIndex(0);
-              }}
-            >
-              {entry.name}
-              <span>{entry.items.length}</span>
-            </Button>
-          ))}
-        </nav>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {applyMessage && (
+        <Feedback
+          success={!applyMessage.includes('失败')}
+          error={applyMessage.includes('失败') ? applyMessage : undefined}
+        >
+          {applyMessage}
+        </Feedback>
       )}
-      {group?.kind === 'experience' ? (
-        <div className="suggestion-workspace">
-          <aside className="suggestion-index" aria-label={`${group.name}建议列表`}>
-            {group.items.map((text, index) => {
-              const preview = splitSuggestion(text)?.original || text.replace(/^【[^】]*】/, '');
-              return (
-                <button
-                  type="button"
-                  key={index}
-                  aria-pressed={index === itemIndex}
-                  title={preview}
-                  onClick={() => setItemIndex(index)}
-                >
-                  <span className="suggestion-position">{String(index + 1).padStart(2, '0')}</span>
-                  <span className="suggestion-preview">{preview}</span>
-                </button>
-              );
-            })}
-          </aside>
-          <section className="suggestion-reader" aria-label="当前建议" aria-live="polite">
-            <header>
-              <h2>
-                {group.name}{' '}
-                <span className="suggestion-order">{String(itemIndex + 1).padStart(2, '0')}</span>
-              </h2>
-              <span>
-                第 {itemIndex + 1} 条，共 {group.items.length} 条
-              </span>
-            </header>
-            <Suggestion text={current} />
-            <footer className="suggestion-reader-actions">
-              <NextLink to="/resume">返回简历修改 →</NextLink>
-              {itemIndex < group.items.length - 1 && (
-                <Button tone="ghost" onClick={() => setItemIndex(itemIndex + 1)}>
-                  下一条建议 →
-                </Button>
-              )}
-            </footer>
-          </section>
+
+      {/* Clean Section Switcher between Rewrites & Job Focus */}
+      {rewrites.length > 0 && actions.length > 0 && (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+          <div className="segmented suggestion-categories" role="group" aria-label="建议分类">
+            <button
+              type="button"
+              aria-pressed={section === 'rewrites'}
+              onClick={() => setSection('rewrites')}
+            >
+              经历表达 ({rewrites.length})
+            </button>
+            <button
+              type="button"
+              aria-pressed={section === 'actions'}
+              onClick={() => setSection('actions')}
+            >
+              岗位重点 ({actions.length})
+            </button>
+          </div>
+          {section === 'rewrites' && (
+            <span className="tabular" style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
+              已核对 {reviewed.length} / {rewrites.length} 条 · ↑↓ 切换
+            </span>
+          )}
         </div>
-      ) : group ? (
-        <section className="suggestion-collection" aria-label={group.name}>
-          <header>
-            <div>
-              <h2>{group.name}</h2>
-              <p className="helper-text">先看具体怎么改，展开查看原因和对应经历。</p>
-            </div>
-            <NextLink to="/resume">返回简历修改 →</NextLink>
-          </header>
-          {group.items.length > 0 && (
-            <ol className="suggestion-list job-actions">
-              {group.items.map((text) => {
-                const { headline, detail } = jobSuggestion(text);
+      )}
+
+      {section === 'rewrites' && rewrites.length > 0 && activeItem && (
+        <section aria-label="经历表达">
+          <h2 className="sr-only">经历表达 · {rewrites.length} 条</h2>
+          <div className="diagnosis-workbench">
+            {/* Left Index */}
+            <aside className="suggestion-index" aria-label="经历表达建议列表">
+              <div className="suggestion-index-head">
+                <span>经历改写 ({rewrites.length})</span>
+                <span className="tabular">
+                  {reviewed.length}/{rewrites.length}
+                </span>
+              </div>
+              {rewrites.map((item, idx) => {
+                const isSelected = idx === clampedIdx;
+                const isDone = reviewed.includes(idx);
+                const isApplied = applied.includes(idx);
+                const isRejected = rejected.includes(idx);
                 return (
-                  <li key={text}>
-                    {detail ? (
+                  <button
+                    key={idx}
+                    type="button"
+                    aria-pressed={isSelected}
+                    className={`suggestion-index-btn ${isSelected ? 'is-active' : ''} ${isRejected ? 'is-rejected' : ''}`}
+                    onClick={() => setActiveIdx(idx)}
+                  >
+                    <div className="suggestion-index-title">
+                      <span>建议 #{idx + 1}</span>
+                      {isApplied ? (
+                        <Badge tone="success">已接受</Badge>
+                      ) : isRejected ? (
+                        <Badge tone="neutral">已忽略</Badge>
+                      ) : isDone ? (
+                        <Badge tone="neutral">已核对</Badge>
+                      ) : null}
+                    </div>
+                    <span className="suggestion-index-preview">{item.parts!.original}</span>
+                  </button>
+                );
+              })}
+            </aside>
+
+            {/* Right Redline Reader */}
+            <section className="suggestion-reader" aria-label="当前建议">
+              <div className="suggestion-entry" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                  <h3 style={{ fontSize: 16 }}>建议 #{clampedIdx + 1}</h3>
+                  {applied.includes(clampedIdx) && <Badge tone="success">已写回简历</Badge>}
+                  {rejected.includes(clampedIdx) && <Badge tone="neutral">已忽略</Badge>}
+                </div>
+
+                <div className="segmented" role="group" aria-label="对比视图">
+                  <button
+                    type="button"
+                    aria-pressed={viewMode === 'compare'}
+                    onClick={() => setViewMode('compare')}
+                  >
+                    分栏对比
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={viewMode === 'diff'}
+                    onClick={() => setViewMode('diff')}
+                  >
+                    行内红线
+                  </button>
+                </div>
+              </div>
+
+              {(() => {
+                const parts = activeItem.parts!;
+                const rewrite = naturalRewrite(parts.suggested);
+                const diffParts = viewMode === 'diff' ? computeDiff(parts.original, rewrite) : [];
+                const isReviewed = reviewed.includes(clampedIdx);
+                const isRejected = rejected.includes(clampedIdx);
+                const factMarkers = extractFactMarkers(rewrite);
+
+                return (
+                  <>
+                    {viewMode === 'compare' ? (
+                      <div className="suggestion-compare">
+                        <section className="diff-pane">
+                          <span className="section-label" style={{ display: 'block', marginBottom: 6 }}>
+                            当前原文
+                          </span>
+                          <p>{parts.original}</p>
+                        </section>
+                        <section className="diff-pane is-suggested">
+                          <span
+                            className="section-label"
+                            style={{ display: 'block', marginBottom: 6, color: 'var(--accent)' }}
+                          >
+                            建议表达
+                          </span>
+                          <p>{renderWithMarkers(rewrite)}</p>
+                        </section>
+                      </div>
+                    ) : (
+                      <div className="suggestion-compare" style={{ display: 'block' }}>
+                        <div className="diff-inline">
+                          {diffParts.map((seg, i) =>
+                            seg.type === 'del' ? (
+                              <del key={i} className="diff-del">
+                                {seg.text}
+                              </del>
+                            ) : seg.type === 'ins' ? (
+                              <ins key={i} className="diff-ins" style={{ textDecoration: 'none' }}>
+                                {renderWithMarkers(seg.text)}
+                              </ins>
+                            ) : (
+                              <span key={i}>{seg.text}</span>
+                            ),
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {factMarkers.length > 0 && (
+                      <div className="copilot-fact-alert" role="note">
+                        <span>
+                          事实核查提示：此条包含 {factMarkers.length} 处待补充占位符（{factMarkers.join('、')}），请核对真实数据后再保存。
+                        </span>
+                      </div>
+                    )}
+
+                    {parts.reason && (
+                      <p style={{ fontSize: 13.5, color: 'var(--ink-secondary)', lineHeight: 1.65 }}>
+                        <strong style={{ color: 'var(--ink-primary)' }}>证据与修改依据：</strong>
+                        {parts.reason}
+                      </p>
+                    )}
+
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', paddingTop: 12, borderTop: '1px solid var(--border-subtle)' }}>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <Button
+                          size="sm"
+                          tone="primary"
+                          disabled={applyBusy || !workspace.resumeId}
+                          onClick={() => {
+                            setRejected((prev) => prev.filter((x) => x !== clampedIdx));
+                            void applyAndSaveDirect(clampedIdx, parts.original, rewrite);
+                          }}
+                        >
+                          <Icon name="check" />
+                          {applyBusy ? '应用中…' : '应用并保存新版本'}
+                        </Button>
+                        <Button
+                          size="sm"
+                          tone="secondary"
+                          disabled={applyBusy}
+                          onClick={() => void applyToDraftAndOpen(parts.original, rewrite)}
+                        >
+                          <Icon name="resume" />
+                          带入画布编辑
+                        </Button>
+                        <Button
+                          size="sm"
+                          tone="ghost"
+                          onClick={() =>
+                            setRejected((prev) =>
+                              prev.includes(clampedIdx)
+                                ? prev.filter((x) => x !== clampedIdx)
+                                : [...prev, clampedIdx],
+                            )
+                          }
+                        >
+                          {isRejected ? '恢复此条' : '忽略此条'}
+                        </Button>
+                        <Button size="sm" tone="ghost" onClick={() => void copyText(rewrite)}>
+                          <Icon name="copy" />
+                          {copyStatus || '复制建议'}
+                        </Button>
+                      </div>
+
+                      <label className="doc-review-check review-check">
+                        <input
+                          type="checkbox"
+                          checked={isReviewed}
+                          onChange={() =>
+                            setReviewed((prev) =>
+                              prev.includes(clampedIdx)
+                                ? prev.filter((x) => x !== clampedIdx)
+                                : [...prev, clampedIdx],
+                            )
+                          }
+                        />
+                        <span>已核对</span>
+                      </label>
+                    </div>
+                  </>
+                );
+              })()}
+              </div>
+            </section>
+          </div>
+        </section>
+      )}
+
+      {/* Job-Targeted Action Items + Keywords */}
+      {(section === 'actions' || rewrites.length === 0) && (actions.length > 0 || keywords.length > 0) && (
+        <section className="panel" aria-label="岗位重点" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div className="panel-head" style={{ marginBottom: 0 }}>
+            <h2>岗位重点</h2>
+            <span className="tabular" style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+              {actions.length} 条
+            </span>
+          </div>
+
+          {actions.length > 0 && (
+            <ol className="suggestion-list job-actions">
+              {actions.map((text, idx) => {
+                const parsed = jobSuggestion(text);
+                return (
+                  <li key={idx}>
+                    {parsed.detail ? (
                       <details>
-                        <summary>
-                          <span>{headline}</span>
-                          <small>展开说明</small>
+                        <summary style={{ cursor: 'pointer', fontWeight: 500, color: 'var(--ink-primary)' }}>
+                          {parsed.headline}
                         </summary>
-                        <p>{detail}</p>
+                        <p style={{ marginTop: 6, fontSize: 13, color: 'var(--ink-secondary)' }}>
+                          {parsed.detail}
+                        </p>
                       </details>
                     ) : (
-                      <p className="job-action-short">{headline}</p>
+                      <strong>{parsed.headline}</strong>
                     )}
                   </li>
                 );
               })}
             </ol>
           )}
+
           {keywords.length > 0 && (
-            <details className="suggestion-keywords suggestion-extra">
-              <summary>岗位相关技能 · {keywords.length} 项</summary>
-              <p className="helper-text">
-                这些词用于对照上面的岗位建议，不代表你已经掌握，也不代表你都缺少。用过的技能可以补一个实际案例；没用过的可以作为学习方向，不必写进简历。
+            <details className="suggestion-extra suggestion-keywords">
+              <summary style={{ cursor: 'pointer', fontSize: 13, fontWeight: 600 }}>
+                岗位相关技能 · {keywords.length} 项（待核实）
+              </summary>
+              <p style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 8 }}>
+                用过的技能可以补一个实际案例，未接触过的保持空白。
               </p>
-              <ul>
-                {keywords.map((text) => (
-                  <li key={text}>{text.replace(/^【关键词·待核实】\s*/, '')}</li>
+              <ul className="tag-row" style={{ listStyle: 'none', padding: 0, marginTop: 8 }}>
+                {keywords.map((text, idx) => (
+                  <li key={idx} className="skill-chip is-missing">
+                    {text.replace(/^【关键词·待核实】\s*/, '')}
+                  </li>
                 ))}
               </ul>
             </details>
           )}
         </section>
-      ) : null}
+      )}
+
+      {/* Reminders */}
       {reminders.length > 0 && (
-        <details className="suggestion-reminders suggestion-extra">
-          <summary>修改前的补充提示 · {reminders.length} 条</summary>
-          <p className="helper-text">
-            这里列出建议中仍需你确认的地方。与自己经历有关的再处理，不需要逐项打勾或把这些话写进简历。
+        <details className="panel suggestion-extra suggestion-reminders">
+          <summary style={{ cursor: 'pointer', fontSize: 13.5, fontWeight: 600 }}>
+            修改前的补充提示 · {reminders.length} 条
+          </summary>
+          <p style={{ fontSize: 12.5, color: 'var(--ink-muted)', marginTop: 8 }}>
+            请核实与自己经历相关的内容，不要虚构经历。
           </p>
-          <ul className="suggestion-list">
-            {reminders.map((text) => (
-              <li key={text}>
-                <Icon name="info" />
-                <Suggestion text={text.replace(/^【风险提醒】\s*/, '')} />
-              </li>
+          <ul className="evidence-list" style={{ marginTop: 8 }}>
+            {reminders.map((text, idx) => (
+              <li key={idx}>{diagnosisNote(text.replace(/^【(?:风险)?提醒】\s*/, ''))}</li>
             ))}
           </ul>
         </details>
@@ -202,72 +479,84 @@ function SuggestionWorkbench({ suggestions }: { suggestions: string[] }) {
     </div>
   );
 }
+
 export default function DiagnosisPage() {
   const { state: s, controller } = useController(connectDiagnosis, start, 'diagnosis');
-  if (!s) return <p role="status">正在准备优化页面…</p>;
+  if (!s) {
+    return (
+      <p style={{ color: 'var(--ink-muted)', fontSize: 13 }} role="status">
+        正在准备 AI 优化工作台…
+      </p>
+    );
+  }
+
   const r = s.record;
+  const ready = Boolean(s.current.resumeId && s.current.jdId);
+  const runButton = (
+    <Button
+      id="diagnosis-run"
+      tone={r ? 'secondary' : 'primary'}
+      size={r ? 'sm' : 'md'}
+      disabled={s.busy}
+      onClick={() => void controller.current?.run()}
+    >
+      <Icon name="diagnosis" />
+      {s.busy ? '正在生成建议…' : s.error ? '重试生成建议' : r ? '重新生成建议' : '生成优化建议'}
+    </Button>
+  );
+
   return (
-    <div className="product-page diagnosis-page" data-module="diagnosis">
-      <div className="page-title-row">
-        <PageHeading title="AI 优化">对照建议修改表达，保留真实经历。</PageHeading>
-        {s.canRun && (
-          <div className="inline-actions">
-            <Button
-              id="diagnosis-run"
-              tone={r ? 'ghost' : 'primary'}
-              disabled={s.busy}
-              onClick={() => void controller.current?.run()}
-            >
-              {s.busy
-                ? '正在生成建议…'
-                : s.error
-                  ? '重试生成建议'
-                  : r
-                    ? '重新生成建议'
-                    : '生成优化建议'}
-            </Button>
-            {!r?.suggestions.length && (
+    <div className="diagnosis-page" data-module="diagnosis">
+      <PageHeading
+        title="AI 优化"
+        actions={
+          s.canRun &&
+          r && (
+            <>
+              {runButton}
               <NextLink to="/resume" primary={false}>
                 返回简历修改
               </NextLink>
-            )}
-          </div>
-        )}
-      </div>
-      <PairSelector />
-      {!s.canRun && <Empty title="先选择简历和目标岗位" to="/jobs" cta="去选择目标岗位" />}
-      <Feedback error={s.error} busy={s.busy}>
-        {s.busy ? '正在分析你的经历与目标岗位……' : ''}
-      </Feedback>
+            </>
+          )
+        }
+      />
+
+      <PairSelector mode="diagnosis" />
+
       {s.error && (
-        <NextLink to="/jobs" primary={false}>
-          修改岗位输入
-        </NextLink>
+        <div style={{ marginBottom: 14 }}>
+          <Feedback id="diagnosis-status" error={s.error} />
+        </div>
       )}
-      <section data-testid="diagnosis-result" hidden={!r}>
-        {r && (
-          <>
-            <p
-              className="result-provenance"
-              data-testid="diagnosis-result-mode"
-              hidden={!r.is_mock}
-            >
-              Mock · 演示数据，仅用于体验
-            </p>
-            <p id="diagnosis-summary" className="optimization-summary">
+
+      {!r ? (
+        <AnalysisStart
+          id="diagnosis-run"
+          resumeReady={Boolean(s.current.resumeId)}
+          jobReady={Boolean(s.current.jdId)}
+          busy={s.busy}
+          emptyTitle={ready ? '还没有优化建议' : '先选择简历和目标岗位'}
+          action={s.error ? '重试生成建议' : '生成优化建议'}
+          note="对照岗位要求逐句润色简历表达，自动标出待核实事实边界，支持一键写回简历。"
+          onRun={() => void controller.current?.run()}
+        />
+      ) : (
+        <div id="diagnosis-result" data-testid="diagnosis-result" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {r.is_mock && (
+            <div>
+              <Badge tone="warn">
+                <span data-testid="diagnosis-result-mode">Mock · 演示数据，请自行核对事实</span>
+              </Badge>
+            </div>
+          )}
+          {r.summary && (
+            <p id="diagnosis-summary" className="diagnosis-summary-strip">
               {r.summary}
             </p>
-            {r.suggestions.length > 0 && (
-              <SuggestionWorkbench key={r.id} suggestions={r.suggestions} />
-            )}
-            {!r.suggestions.length && <p className="compact-empty">当前结果暂无具体建议。</p>}
-          </>
-        )}
-      </section>
-      {s.canRun && (
-        <footer className="diagnosis-footnote">
-          <p>建议不会自动覆盖简历。选择适合的表达，回到简历中修改并保存。</p>
-        </footer>
+          )}
+          <SuggestionWorkbench suggestions={r.suggestions} />
+        </div>
       )}
     </div>
   );

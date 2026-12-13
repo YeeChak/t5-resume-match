@@ -36,6 +36,12 @@ try {for(const width of widths){
  await page.locator('#matching-optimize').click();await page.locator('.suggestion-index').waitFor();
  assert.equal(await page.locator('.suggestion-index button').count(),7);
  assert.equal(await page.locator('.suggestion-entry:visible').count(),1);
+ await page.locator('.review-check input').check();
+ const suggestionButtons = page.locator('.suggestion-index button');
+ await suggestionButtons.first().press('ArrowDown');
+ assert.equal(await suggestionButtons.nth(1).getAttribute('aria-pressed'),'true');
+ await suggestionButtons.nth(1).press('ArrowUp');
+ assert.ok(await page.locator('.review-check input').isChecked());
  await page.locator('.suggestion-index button').last().click();
  await shot(page,'diagnosis-'+width);
  await page.locator('.suggestion-categories button').filter({hasText:'岗位重点'}).click();

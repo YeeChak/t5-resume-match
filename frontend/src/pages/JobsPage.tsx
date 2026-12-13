@@ -1,271 +1,448 @@
-import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { connectJobs, type JobsController } from '../modules/jobs/controller.ts';
+import { jobDraftDirty, openJobDraft } from '../modules/jobs/draft.ts';
 import { useController, useWorkspace } from '../core/WorkspaceContext';
-import { Button, Chips, Feedback, SafeSource } from '../components/ui';
+import { partitionJobSkills } from '../core/resumeApply';
+import type { JD } from '../core/contracts';
 import Icon from '../components/Icon';
 import LibraryNav from '../components/LibraryNav';
-import { jobLabels as fieldLabels, openJobDraft, jobDraftDirty } from '../modules/jobs/draft';
+import { Badge, Button, EmptyState, Feedback } from '../components/ui';
 
 const start = (controller: JobsController) => {
   void controller.load();
 };
+
+function norm(value: string) {
+  return value.normalize('NFKC').trim().toLowerCase();
+}
+
 export default function JobsPage() {
   const { state: s, controller } = useController(connectJobs, start, 'jobs');
+  const { store, jobDraft } = useWorkspace();
   const navigate = useNavigate();
-  const { store, jobLibrary, jobDraft } = useWorkspace();
-  const readingPane = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (readingPane.current) readingPane.current.scrollTop = 0;
-  }, [s?.jdId]);
-  const [params] = useSearchParams();
-  const [query, setQuery] = useState(params.get('q') || '');
-  useEffect(() => setQuery(params.get('q') || ''), [params]);
-  const [operation, setOperation] = useState('load');
-  if (!s) return <p role="status">正在读取目标岗位…</p>;
-  const c = controller.current!;
-  const refreshing = operation === 'load' && s.busy && Boolean(jobLibrary.current);
-  const job = s.jobs.find((row) => row.id === s.jdId);
-  const resume = s.resumes.find((row) => row.id === s.resumeId);
-  const visibleJobs = s.jobs.filter((row) =>
-    [row.title, row.company, ...row.skills]
-      .join(' ')
-      .toLocaleLowerCase()
-      .includes(query.trim().toLocaleLowerCase()),
+  const [query, setQuery] = useState('');
+  const [city, setCity] = useState('');
+  const [salaryOnly, setSalaryOnly] = useState(false);
+
+  const c = controller.current;
+  const resume = s?.resumes.find((row) => row.id === s.resumeId);
+  const ownedSkills = useMemo(
+    () => new Set((resume?.skills || []).map(norm)),
+    [resume],
   );
+
+  const cities = useMemo(
+    () => [...new Set((s?.jobs || []).map((row) => row.location?.trim()).filter(Boolean))].sort(),
+    [s?.jobs],
+  );
+
+  const visibleJobs = useMemo(() => {
+    if (!s) return [];
+    const q = norm(query);
+    return s.jobs.filter((row) => {
+      if (salaryOnly && !row.salary && row.salary_min === null && row.salary_max === null)
+        return false;
+      if (city && (row.location || '').trim() !== city) return false;
+      if (!q) return true;
+      const hay = norm(
+        `${row.title} ${row.company || ''} ${row.location || ''} ${row.skills.join(' ')} ${row.tools.join(' ')}`,
+      );
+      return hay.includes(q);
+    });
+  }, [s, query, city, salaryOnly]);
+
+  const job = s?.jobs.find((row) => row.id === s.jdId) || null;
+
+  useEffect(() => {
+    if (!visibleJobs.length || !c) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const tag = (event.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+      const idx = visibleJobs.findIndex((item) => item.id === job?.id);
+      const nextIdx =
+        event.key === 'ArrowDown'
+          ? Math.min(visibleJobs.length - 1, idx + 1)
+          : Math.max(0, idx - 1);
+      if (nextIdx !== idx && visibleJobs[nextIdx]) {
+        event.preventDefault();
+        c.choose('jdId', visibleJobs[nextIdx].id);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [visibleJobs, job?.id, c]);
+
+  if (!s) {
+    return (
+      <p style={{ color: 'var(--ink-muted)', fontSize: 13 }} role="status">
+        正在载入岗位库…
+      </p>
+    );
+  }
+
+  function resetFilters() {
+    setQuery('');
+    setCity('');
+    setSalaryOnly(false);
+  }
+
+  function editJob(record: JD) {
+    if (
+      jobDraft.current &&
+      jobDraft.current.savedId !== record.id &&
+      jobDraftDirty(jobDraft.current) &&
+      !window.confirm('当前还有未保存的岗位草稿，打开该岗位会覆盖草稿，是否继续？')
+    ) {
+      return;
+    }
+    jobDraft.current = openJobDraft(record);
+    navigate('/jobs/new');
+  }
+
+  async function runMatchAndOpen() {
+    if (!c || !job) return;
+    if (s!.jdId !== job.id) c.choose('jdId', job.id);
+    await c.match();
+    if (store.getState().result?.match?.jd_id === job.id) navigate('/matching');
+  }
+
+  const jobParts = job ? partitionJobSkills(job.skills || [], job.tools || []) : null;
+  const matchedList = jobParts ? jobParts.all.filter((k) => ownedSkills.has(norm(k))) : [];
+  const missingList = jobParts ? jobParts.all.filter((k) => !ownedSkills.has(norm(k))) : [];
+  const matchPct =
+    jobParts && jobParts.all.length
+      ? Math.round((matchedList.length / jobParts.all.length) * 100)
+      : null;
+
   return (
     <div className="jobs-page" data-module="jobs">
-      <div className="page-title-row">
-        <LibraryNav kind="jobs">选择你准备申请的岗位，让后续匹配和优化有一个具体目标。</LibraryNav>
-        <Button
-          id="jobs-add"
-          tone="primary"
-          disabled={s.busy && !refreshing}
-          onClick={() => navigate('/jobs/new')}
-        >
-          添加岗位
-        </Button>
+      <LibraryNav
+        kind="jobs"
+        context={
+          resume ? (
+            <div className="jobs-resume-context">
+              <Icon name="resume" />
+              <span>对照简历：</span>
+              <strong>{resume.name || '我的简历'}</strong>
+              <span style={{ color: 'var(--ink-muted)' }}>· {resume.skills.length} 项技能</span>
+              <Link className="btn-link" style={{ fontSize: 12 }} to="/resume">
+                切换
+              </Link>
+            </div>
+          ) : (
+            <div className="jobs-resume-context">
+              <Icon name="resume" />
+              <span>尚未选定简历</span>
+              <Link className="btn-link" style={{ fontSize: 12 }} to="/resume">
+                导入简历
+              </Link>
+            </div>
+          )
+        }
+        actions={
+          <Button id="jobs-add" tone="primary" size="sm" onClick={() => navigate('/jobs/new')}>
+            <Icon name="plus" />
+            添加岗位
+          </Button>
+        }
+      />
+
+      <div id="jobs-status" hidden={!s.error && !s.notice} style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+        <Feedback error={s.error}>{s.notice}</Feedback>
+        {s.error && (
+          <Button size="sm" tone="secondary" onClick={() => void c?.load()}>
+            重试加载
+          </Button>
+        )}
       </div>
-      <Feedback id="jobs-status" error={s.error} busy={s.busy}>
-        {refreshing
-          ? ''
-          : s.busy
-            ? {
-                load: '正在读取简历与岗位…',
-                create: '正在整理岗位要求并保存…',
-                match: '正在对照简历与岗位技能…',
-              }[operation]
-            : s.notice}
-      </Feedback>
-      {s.error && operation === 'load' && (
-        <Button onClick={() => void c.load()} disabled={s.busy && !refreshing}>
-          重试加载
-        </Button>
-      )}
-      {s.jobMock && (
-        <p className="result-provenance">Mock · 岗位解析使用演示服务，结果仅用于体验</p>
-      )}
-      <>
-        <div className="jobs-resume-context panel">
-          <span className="material-icon">
-            <Icon name="resume" />
-          </span>
-          <div>
-            <span>当前简历</span>
-            <strong>{s.resumeId ? resume?.name || '我的简历' : '尚未确认简历'}</strong>
-            <p>
-              {s.resumeId ? '已确认，可用于岗位分析。' : '支持 PDF、DOCX、TXT 或直接粘贴文本。'}
-            </p>
-          </div>
-          <Link to={s.resumeId ? '/resume/history' : '/resume'}>
-            {s.resumeId ? '更换简历' : '导入简历'} <Icon name="arrow" />
-          </Link>
-        </div>
+
+      {!s.jobs.length ? (
+        <EmptyState
+          icon="jobs"
+          title="岗位库为空"
+          description="录入或截图识别你的第一个目标岗位，系统将自动提取技能要求并对照你的简历。"
+          actions={
+            <Button tone="primary" onClick={() => navigate('/jobs/new')}>
+              <Icon name="plus" />
+              创建第一个岗位
+            </Button>
+          }
+        />
+      ) : (
         <div className="job-browser">
-          <section className="job-collection" aria-label="已录入岗位">
-            <div className="job-search">
-              <label className="sr-only" htmlFor="job-search">
-                在已录入岗位中查找
-              </label>
+          {/* Left Master List */}
+          <aside className="job-list-pane" aria-label="岗位列表">
+            <div className="job-search-controls">
               <input
                 id="job-search"
+                className="input"
                 type="search"
-                placeholder="搜索岗位、公司或技能"
+                aria-label="搜索已录入岗位"
+                placeholder="搜索岗位、公司、城市或技能…"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
-              <p className="collection-tab" aria-live="polite">
-                全部 <strong>{visibleJobs.length}</strong>
-              </p>
-            </div>
-            <div className="job-options" role="region" tabIndex={0} aria-label="选择目标岗位">
-              {visibleJobs.map((row) => (
-                <button
-                  type="button"
-                  className="job-option"
-                  key={row.id}
-                  data-job-id={row.id}
-                  aria-pressed={row.id === s.jdId}
-                  disabled={s.busy && !refreshing}
-                  onClick={() => {
-                    c.choose('jdId', row.id);
-                    if (window.matchMedia?.('(max-width: 1000px)').matches) {
-                      requestAnimationFrame(() => {
-                        readingPane.current?.focus({ preventScroll: true });
-                        readingPane.current?.scrollIntoView({ block: 'start' });
-                      });
-                    }
-                  }}
-                >
-                  <span className="job-option-title">
-                    <strong>{row.title}</strong>
-                    <span aria-hidden="true">{row.id === s.jdId ? '→' : ''}</span>
-                  </span>
-                  <span>{row.company || '公司暂未提供'}</span>
-                  <span className="job-option-skills">
-                    {row.skills.length
-                      ? row.skills.slice(0, 5).map((skill) => (
-                          <span className="keyword" key={skill}>
-                            {skill}
-                          </span>
-                        ))
-                      : '技能尚未提供'}
-                  </span>
-                  {row.source_type === 'synthetic' && <small>合成演示岗位</small>}
-                </button>
-              ))}
-            </div>
-            {s.jobs.length > 0 && !visibleJobs.length && (
-              <p className="compact-empty">没有相符岗位，试试其他关键词。</p>
-            )}
-            {!s.jobs.length && (!s.busy || refreshing) && (
-              <p className="compact-empty">还没有岗位。添加一份准备申请的岗位要求。</p>
-            )}
-          </section>
-          <div
-            className="job-reading-pane"
-            ref={readingPane}
-            role="region"
-            tabIndex={0}
-            aria-label="岗位详情"
-          >
-            {job && (
-              <article className="job-detail" data-testid="selected-job">
-                <header>
-                  <span className="employer-mark" aria-hidden="true">
-                    {job.company?.slice(0, 2) || <Icon name="jobs" />}
-                  </span>
-                  <div className="detail-title-row">
-                    <h2>{job.title}</h2>
-                    <Button
-                      tone="secondary"
-                      disabled={s.busy && !refreshing}
+              <div className="job-search-meta">
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={salaryOnly}
+                      onChange={(e) => setSalaryOnly(e.target.checked)}
+                    />
+                    有薪资
+                  </label>
+                  {cities.length > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      style={{ height: 24, padding: '0 8px', fontSize: 12 }}
                       onClick={() => {
-                        if (
-                          jobDraft.current &&
-                          jobDraftDirty(jobDraft.current) &&
-                          !window.confirm('编辑这份岗位会替换当前未保存的岗位草稿，是否继续？')
-                        )
-                          return;
-                        jobDraft.current = openJobDraft(job);
-                        navigate('/jobs/new');
+                        const idx = cities.indexOf(city);
+                        setCity(
+                          (idx === -1 ? cities[0] : idx + 1 < cities.length ? cities[idx + 1] : '') ||
+                            '',
+                        );
                       }}
+                    >
+                      {city || '全部城市'}
+                    </button>
+                  )}
+                </div>
+                <span className="tabular">
+                  {visibleJobs.length} / {s.jobs.length}
+                </span>
+              </div>
+            </div>
+
+            <div className="job-list-scroll">
+              {visibleJobs.map((row) => {
+                const selected = row.id === job?.id;
+                const { all } = partitionJobSkills(row.skills || [], row.tools || []);
+                const hits = all.filter((k) => ownedSkills.has(norm(k))).length;
+                const pct = all.length ? Math.round((hits / all.length) * 100) : null;
+                return (
+                  <button
+                    key={row.id}
+                    type="button"
+                    data-job-id={row.id}
+                    aria-pressed={selected}
+                    className={`job-option ${selected ? 'is-selected' : ''}`}
+                    onClick={() => c?.choose('jdId', row.id)}
+                  >
+                    <div className="job-option-top">
+                      <span className="job-option-title">{row.title}</span>
+                      {resume && pct !== null && (
+                        <span className="job-option-pct">{pct}%</span>
+                      )}
+                    </div>
+                    <div className="job-option-sub">
+                      <span>{[row.company, row.location].filter(Boolean).join(' · ') || '未注明公司'}</span>
+                      {row.salary && <span> · {row.salary}</span>}
+                    </div>
+                    {all.length > 0 && (
+                      <div className="job-option-tags">
+                        {all.slice(0, 3).map((sk) => (
+                          <span
+                            key={sk}
+                            className={`job-option-tag ${ownedSkills.has(norm(sk)) ? 'is-hit' : ''}`}
+                          >
+                            {sk}
+                          </span>
+                        ))}
+                        {all.length > 3 && (
+                          <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                            +{all.length - 3}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
+
+              {!visibleJobs.length && (
+                <div style={{ padding: 20, textAlign: 'center', fontSize: 13, color: 'var(--ink-muted)' }}>
+                  <p>没有相符岗位，试试其他关键词。</p>
+                  <Button size="sm" tone="secondary" style={{ marginTop: 8 }} onClick={resetFilters}>
+                    清除筛选
+                  </Button>
+                </div>
+              )}
+            </div>
+          </aside>
+
+          {/* Right Warm Paper Editorial Job Reader */}
+          <section className="job-reader" data-testid="selected-job" aria-label="岗位详情">
+            {job && jobParts ? (
+              <>
+                <header className="job-reader-head">
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0, flex: 1 }}>
+                    <h2 className="job-reader-title">{job.title}</h2>
+                    <div className="tag-row" style={{ alignItems: 'center' }}>
+                      {job.company && <Badge>{job.company}</Badge>}
+                      {job.location && <Badge>{job.location}</Badge>}
+                      {job.salary && <Badge tone="accent">{job.salary}</Badge>}
+                      {job.education_requirement && <Badge>{job.education_requirement}</Badge>}
+                      {job.experience_requirement && <Badge>{job.experience_requirement}</Badge>}
+                    </div>
+                  </div>
+
+                  <div
+                    className="job-detail-actions"
+                    tabIndex={-1}
+                    id="job-detail-actions"
+                  >
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm job-action-jump"
+                      onClick={() => {
+                        const target = document.getElementById('job-detail-actions');
+                        target?.scrollIntoView({ block: 'center' });
+                        target?.focus();
+                      }}
+                    >
+                      跳到匹配操作
+                    </button>
+                    <Button
+                      id="jobs-run"
+                      tone="primary"
+                      size="sm"
+                      disabled={s.busy || !s.resumeId}
+                      title={!s.resumeId ? '请先确认一份简历' : undefined}
+                      onClick={() => void runMatchAndOpen()}
+                    >
+                      <Icon name="matching" />
+                      {s.busy ? '匹配中…' : '开始匹配'}
+                    </Button>
+                    <Button
+                      size="sm"
+                      tone="secondary"
+                      onClick={() => {
+                        store.updateSelection({ jdId: job.id });
+                        navigate('/resume');
+                      }}
+                    >
+                      针对优化
+                    </Button>
+                    <Button
+                      size="sm"
+                      tone="ghost"
+                      disabled={s.busy}
+                      onClick={() => editJob(job)}
                     >
                       编辑岗位
                     </Button>
                   </div>
-                  <p className="job-employer">
-                    {job.company || '公司暂未提供'}
-                    {job.salary && ` · ${job.salary}`}
-                  </p>
-                  {job.source_type === 'synthetic' && (
-                    <p className="result-provenance">合成演示岗位</p>
-                  )}
-                  <Button
-                    className="job-action-jump"
-                    onClick={() => {
-                      const actions = readingPane.current?.querySelector('footer');
-                      actions?.focus({ preventScroll: true });
-                      actions?.scrollIntoView({ block: 'center' });
-                    }}
-                  >
-                    跳到匹配操作 ↓
-                  </Button>
                 </header>
-                <section className="job-requirements">
-                  <h3>技能要求</h3>
-                  <Chips values={job.skills} />
-                </section>
-                {job.tools.length > 0 && (
-                  <section className="job-tools">
-                    <h3>工具</h3>
-                    <Chips values={job.tools} />
-                  </section>
-                )}
-                {(
-                  [
-                    'location',
-                    'education_requirement',
-                    'experience_requirement',
-                    'responsibilities',
-                    'requirements',
-                    'preferred_qualifications',
-                  ] as const
-                ).map(
-                  (key) =>
-                    job[key] && (
-                      <section className="job-original" key={key}>
-                        <h3>{fieldLabels[key]}</h3>
-                        <p>{job[key]}</p>
-                      </section>
-                    ),
-                )}
-                <section className="job-original">
-                  <h3>岗位原文</h3>
-                  <p id="jobs-original">{job.original_text || job.jd_text}</p>
-                </section>
-                <p className="job-source">
-                  来源：
-                  {job.source_name ||
-                    (job.source_type === 'synthetic' ? '合成演示' : '暂未提供')}{' '}
-                  {job.source_url && <SafeSource url={job.source_url}>打开岗位链接 ↗</SafeSource>}
-                </p>
-                <footer className="job-detail-actions" tabIndex={-1} aria-label="岗位匹配操作">
-                  <Button
-                    id="jobs-run"
-                    tone="primary"
-                    disabled={s.busy || !s.resumeId}
-                    onClick={async () => {
-                      setOperation('match');
-                      await c.match();
-                      if (controller.current === c && store.getState().result?.match)
-                        navigate('/matching');
-                    }}
-                  >
-                    {s.busy && operation === 'match'
-                      ? '正在匹配…'
-                      : s.error && operation === 'match'
-                        ? '重试匹配'
-                        : '用当前简历分析这个岗位'}
-                  </Button>
-                  {!s.resumeId && (
-                    <Link className="button secondary" to="/resume">
-                      先确认简历 <Icon name="arrow" />
-                    </Link>
+
+                <div className="job-reader-body">
+                  {resume && jobParts.all.length > 0 && (
+                    <div className="job-fit-strip">
+                      <div className="job-fit-strip-top">
+                        <span className="section-label">
+                          与「{resume.name || '当前简历'}」实时技能契合
+                        </span>
+                        <span className="tabular" style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--accent)' }}>
+                          {matchPct}% · 命中 {matchedList.length} / {jobParts.all.length}
+                        </span>
+                      </div>
+                      <div className="progress-track">
+                        <div className="progress-fill" style={{ width: `${matchPct}%` }} />
+                      </div>
+                      {missingList.length > 0 && (
+                        <div style={{ fontSize: 12.5, color: 'var(--ink-secondary)' }}>
+                          尚未直接体现：{missingList.join('、')}
+                        </div>
+                      )}
+                    </div>
                   )}
-                  {job.source_url && <SafeSource url={job.source_url}>查看原始 JD ↗</SafeSource>}
-                </footer>
-              </article>
-            )}
-            {!job && (
-              <div className="job-reading-prompt">
-                <h2>选择一个目标岗位</h2>
-                <p>从列表打开岗位，阅读完整要求后开始匹配。</p>
+
+                  {jobParts.skills.length > 0 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      <span className="section-label">技能要求</span>
+                      <div className="tag-row">
+                        {jobParts.skills.map((sk) => (
+                          <span
+                            key={sk}
+                            className={`skill-chip ${ownedSkills.has(norm(sk)) ? 'is-matched' : ''}`}
+                          >
+                            {sk}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {jobParts.extraTools.length > 0 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      <span className="section-label">工具与栈</span>
+                      <div className="tag-row">
+                        {jobParts.extraTools.map((tool) => (
+                          <span
+                            key={tool}
+                            className={`skill-chip ${ownedSkills.has(norm(tool)) ? 'is-matched' : ''}`}
+                          >
+                            {tool}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {job.responsibilities && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <span className="section-label">岗位职责</span>
+                      <div className="job-description-prose">{job.responsibilities}</div>
+                    </div>
+                  )}
+
+                  {job.requirements && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <span className="section-label">任职要求</span>
+                      <div className="job-description-prose">{job.requirements}</div>
+                    </div>
+                  )}
+
+                  {job.preferred_qualifications && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <span className="section-label">加分项</span>
+                      <div className="jd-prose">{job.preferred_qualifications}</div>
+                    </div>
+                  )}
+
+                  <details open={!job.responsibilities && !job.requirements}>
+                    <summary style={{ cursor: 'pointer', fontSize: 12.5, fontWeight: 600, color: 'var(--ink-muted)' }}>
+                      岗位原文
+                    </summary>
+                    <div id="jobs-original" className="jd-prose" style={{ marginTop: 10 }}>
+                      {job.original_text || job.jd_text}
+                    </div>
+                  </details>
+
+                  {job.source_url && (
+                    <a
+                      className="btn-link"
+                      href={job.source_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      style={{ fontSize: 12.5 }}
+                    >
+                      打开岗位链接 ↗
+                    </a>
+                  )}
+                </div>
+              </>
+            ) : (
+              <div style={{ padding: 32 }}>
+                <EmptyState icon="jobs" title="选择左侧岗位查看详情" />
               </div>
             )}
-          </div>
+          </section>
         </div>
-      </>
+      )}
     </div>
   );
 }

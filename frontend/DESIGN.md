@@ -1,23 +1,43 @@
-# Vitae 前端设计约定
+# Vitae Design System — Warm Atelier Studio
 
-Vitae 是中文求职工作台。用户每次打开首页，都应该能判断选了哪份简历、针对哪个岗位、下一步要做什么。
+> Synthesizes **Warm Editorial Workspace** materiality (Warm Rag Paper, Espresso Ink, Burnished Terracotta, Editorial Serif Display) with **Studio Precision** workflows (Living Document Canvas, Contextual Inline Matching & AI Diff, Direct Apply, Undo/Redo, Purpose-Built Spatial Layouts).
+>
+> Every token contract, contrast invariant, and anti-regression ban is programmatically enforced in `frontend/tests/design-system.test.mjs` and `frontend/tests/visual-workflow-regression.cjs`.
 
-## 布局与信息
+## 1. Materiality & Unified Semantic Color System
 
-- 首页沿用确认简历、选择岗位、查看匹配、AI 优化四步。完成状态来自工作区，草稿不能计作已确认。主操作随进度变化，四步入口始终可访问。
-- 桌面使用深海军蓝侧栏、浅灰画布与白色工作区。首页的四段圆环对应四个真实步骤。编辑、匹配和市场页优先显示原文、关键词和统计依据。演示结果明确标注，缺失值不能伪装成零。
-- 同一组记录共用容器，以 1px 分隔线区分各行。常规面板圆角 8px，不叠加阴影。表格和指标使用等宽数字。字体沿用本机中文字体栈。
-- 颜色从 src/studio.css 引用。正文用 --ink，次要文字用 --muted，主操作用 --accent，背景用 --canvas。状态还需文字、图标或下划线辅助识别。
+| Role | Light ("Warm Rag Paper") | Dark ("Evening Study") | Semantic Usage |
+|---|---|---|---|
+| Canvas | `#F6F3EC` | `#141210` | Warm editorial desk canvas |
+| Paper | `#FFFEFB` | `#1D1A17` | Elevated primary documents, A4 resume sheet, active dossier |
+| Surface | `#FBF9F5` | `#191613` | Secondary panels, inline diff panes, inset batch bar |
+| Subtle | `#EFEAE0` | `#26221E` | Pill trays, neutral skill chips, progress tracks |
+| Primary Ink | `#1B1815` | `#F3EEE6` | Headlines, document body |
+| Secondary Ink | `#534C44` | `#C0B8AC` | Reading prose, labels |
+| Muted Ink | `#6E665C` | `#988F83` | Metadata, hints, counts |
+| Primary Action | `#1B1815` on `#FAF7F2` | `#F3EEE6` on `#141210` | Calm Espresso Ink pill CTAs |
+| Brand Accent | `#B34522` (`#F7EAE3` soft) | `#E37E5B` | Editorial seal, active coverage, matched skill highlights |
+| Success | `#2A6847` (`#EAF4EE` bg) | `#68B88A` | Saved versions, verified facts, accepted AI edits |
+| Warning | `#945814` (`#FBF2E4` bg) | `#E5A956` | Missing JD skills, `【待补充】` fact-check placeholders |
+| Modified | `#6D4C2D` (`#F5ECE0` bg) | `#D9B080` | Unsaved draft state, modified fields |
+| Danger | `#AD3028` (`#FCECEB` bg) | `#EC7E75` | Destructive delete actions, errors, diff deletions |
 
-## 操作与验证
+## 2. Typography & CJK/Latin Rhythm
 
-- 1000px 及以下使用底部导航和单列编辑区。为固定栏和安全区留出滚动空间。文案说“从列表打开”，避免依赖左右方位。
-- 主要触控入口至少 44px 高。输入框关联标签，键盘焦点不能被滚动容器裁切。弹窗关闭后焦点返回原入口。
-- 页面切换约 200ms，进度环进入首页时淡入一次。尊重系统减少动态效果设置。动画不可承担唯一的信息传递功能。
-- 运行 `npm --prefix frontend run build` 和 `node frontend/tests/product-shell-smoke.cjs routes`。检查八条路由、390px 导航、减少动态效果和弹窗焦点。长文本与图表另在 360、820、1024 和 1280px 检查。
+- **Editorial Display (`--font-display`)**: `Instrument Serif` + `Noto Serif SC` — Brand wordmark, Home editorial headline, Job Reader title.
+- **Editorial Serif (`--font-serif`)**: `Newsreader` + `Noto Serif SC` — Resume candidate name, editorial KPI numerals, optional serif resume print typography, section headings.
+- **Interface & Reading Sans (`--font-sans`)**: `Inter` + `Noto Sans SC` with `cv02/cv03/cv04/cv11` & `tabular-nums`.
+- **Technical Mono (`--font-mono`)**: `JetBrains Mono` — Bullet indices (`01`, `02`), shortcut keycaps (`⌘K`, `⌘Z`), batch skill input.
 
-## 设计参考
+## 3. Architectural Responsibilities (Inline vs. Full-Screen)
 
-主参考是 [VoltAgent 收录的 SAP 设计分析](https://github.com/VoltAgent/awesome-design-md/blob/main/design-md/sap/DESIGN.md)。白色任务区与浅蓝进度带上下相连，宽分区使用直角。画布 #f5f6f7，正文 #223548，辅助文字 #475e75，操作蓝 #0057d2，悬停 #0040b0。页签用蓝字和底线标识当前项。保留深色侧栏和系统中文字体，不加载品牌字体或标志。
+- **Resume Studio Inline Dock (`/resume`)**: Fast writing-time feedback loop — real-time JD skill coverage, clickable `+ missing skill` chips, inline word-level AI redline diff with bullet traceability (`关联经历 #n`), `【待补充】` fact-check alerts, explicit Accept (`接受并应用`) / Reject (`忽略`) controls, and `⌘Z` Undo.
+- **Full-Screen Matching (`/matching`)**: Deep evidence audit & interview preparation — sculptural fit ring + DeepSeek 3-dimension evidence scorecard with source quotes, open two-column skill audit, scoring rationale, and full-width `EvidenceAgent`.
+- **Full-Screen AI Optimization (`/diagnosis`)**: Dedicated redline editorial workbench — keyboard-navigable index, side-by-side / inline redline diff, fact-check alerts, Accept & Save New Version, Bring to Canvas, and Reject/Skip tracking.
+- **Jobs Reading Room (`/jobs`)**: Split inbox (`↑`/`↓` keyboard nav + live match %) paired with a Warm Rag Paper serif JD dossier.
+- **Market Intelligence (`/analytics`)**: Borderless editorial hairline KPI strip (zero 4-box dashboard grid) + Terracotta vs Warm Stone ranked skill demand chart with personal resume coverage overlay.
 
-用 [UI UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) 检索企业 SaaS 工作台、focus not obscured、touch target size、form labels 及 React focus management。这些资料只用于设计评审，无运行时依赖。
+## 4. Automated Anti-Regression Guardrails
+
+- `frontend/tests/design-system.test.mjs`: Blocks v1 Codex green (`#1b5e4b`, `#275641`), v2 enterprise cobalt (`#2451f5`, `#1a40d6`), and v4 cold gray admin panel (`#f7f7f5`, `#0d0d0f`, `#bd3e2b`); enforces Light/Dark semantic parity, 20+ WCAG AA contrast checks, zero hardcoded hex colors in TSX, and zero decorative uppercase template eyebrows.
+- `frontend/tests/visual-workflow-regression.cjs`: Real Chromium verification of warm editorial tokens, serif display typography, dark mode surfaces, zero horizontal overflow (`1440px` & `390px`), inline AI diff Accept/Reject/Undo loop, and full cross-route workflows.

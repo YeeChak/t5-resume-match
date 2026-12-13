@@ -25,9 +25,9 @@ async function shot(page,name) {
    const job=await(await page.request.post(base+'/api/v1/jobs',{data:{title:'React 目标 '+width,company:'合成验收',jd_text:'SQL Python',source_type:'synthetic',collected_at:'2026-09-09',salary:'1000–2000 CNY/month',salary_min:1000,salary_max:2000,currency:'CNY',salary_period:'month'}})).json();
    await page.request.post(base+'/api/v1/jobs',{data:{title:'分组薪资 '+width,jd_text:'SQL',source_type:'synthetic',collected_at:'2026-09-09',salary_min:15,salary_max:20,currency:'EUR',salary_period:'hour'}});
    await page.goto(base);await page.locator('#home-next').waitFor();
-   assert.match(await page.locator('#home-next').innerText(),/从导入简历开始/);
-   assert.equal(await page.locator('.workflow-steps li').count(),4);
-   await page.waitForFunction(() => { const image = document.querySelector('.brand-mark'); return image?.complete && image.naturalWidth > 0; });
+   assert.match(await page.locator('#home-next').innerText(),/导入简历/);
+   assert.equal(await page.locator('.trail li').count(),4);
+   await page.waitForFunction(() => { const image = document.querySelector('.wordmark img'); return image?.complete && image.naturalWidth > 0; });
    const favicon = await page.locator('link[rel=icon]').getAttribute('href');
    const iconResponse = await page.request.get(new URL(favicon, base).href);
    assert.equal(iconResponse.status(), 200);
@@ -35,7 +35,7 @@ async function shot(page,name) {
    assert.ok(await page.locator('[data-view=analytics]').isVisible());await shot(page,'home-empty-'+width);
    await page.locator('#home-next').click();await page.locator('#resume-dropzone:enabled').waitFor();
    await page.locator('[data-view=resume]').click();await page.getByRole('link',{name:'简历库',exact:true}).click();await page.locator('.history-version-list > li').filter({hasText:resumeBody.name}).getByRole('button',{name:'打开简历 →',exact:true}).click();await page.locator('#resume-next').waitFor();
-   await page.locator('[data-view=home]').click();await page.locator('#home-next').filter({hasText:'继续选择目标岗位'}).waitFor();await shot(page,'home-resume-'+width);
+   await page.locator('[data-view=home]').click();await page.locator('#home-next').filter({hasText:'选择目标岗位'}).waitFor();await shot(page,'home-resume-'+width);
    await page.locator('#home-next').click();await page.locator(`[data-job-id="${job.id}"]`).click();
    await page.locator('[data-view=home]').click();await page.locator('#home-next').filter({hasText:'查看匹配分析'}).waitFor();await page.locator('#home-next').click();
    await page.locator('#jobs-run:enabled').waitFor();
@@ -47,13 +47,13 @@ async function shot(page,name) {
    const mock=route=>route.fulfill({status:201,headers:{'X-T5-Mock':'true'},json:{id:'mock',resume_id:saved.id,jd_id:job.id,score:88,is_mock:false,matched_skills:['SQL'],missing_skills:['Python'],gap_analysis:['演示结果']}});
    await page.route('**/api/v1/matches',mock);await page.getByRole('button',{name:'重新匹配',exact:true}).click();await page.locator('#score-caption').filter({hasText:'Mock'}).waitFor();assert.equal(await page.locator('#match-score').innerText(),'—');await shot(page,'matching-mock-'+width);
    await page.unroute('**/api/v1/matches',mock);await page.getByRole('button',{name:'重新匹配',exact:true}).click();await page.locator('#match-score').filter({hasText:'50'}).waitFor();
-   await page.locator('[data-view=home]').click();await page.locator('#home-next').filter({hasText:'针对岗位优化简历'}).waitFor();await shot(page,'home-match-'+width);
+   await page.locator('[data-view=home]').click();await page.locator('#home-next').filter({hasText:'优化简历'}).waitFor();await shot(page,'home-match-'+width);
    let generated=0;const suggested='整理 120 条课程记录。【待补充：实际用途】';
    await page.route('**/api/v1/diagnoses',route=>{generated++;return route.fulfill({status:201,json:{id:'diagnosis-fixture',resume_id:saved.id,jd_id:job.id,is_mock:true,summary:'合成验收建议，需人工核实。',suggestions:[`【STAR】原文：整理 120 条课程记录。\n优化：${suggested}\n理由：保留事实与数字。`]}});});
    await page.locator('#home-next').click();await page.locator('#diagnosis-run:enabled').waitFor();assert.equal(generated,0,'normal page navigation never calls AI');
    await page.locator('#diagnosis-run').click();await page.locator('.suggestion-compare').waitFor();
    assert.deepEqual(await(await page.request.get(base+'/api/v1/resumes/'+saved.id)).json(),saved,'AI never overwrites originals');
-   await page.locator('[data-view=home]').click();await page.locator('#home-next').filter({hasText:'查看建议并核实修改'}).waitFor();await shot(page,'home-diagnosed-'+width);
+   await page.locator('[data-view=home]').click();await page.locator('#home-next').filter({hasText:'查看建议'}).waitFor();await shot(page,'home-diagnosed-'+width);
    await page.goBack();await page.locator('.suggestion-compare').waitFor();assert.equal(generated,1,'back/forward keeps current result');
    await page.locator('[data-view=analytics]').click();await page.locator('#analytics-metrics').waitFor();await page.locator('#analytics-filters summary').click();await page.locator('#analytics-source').selectOption('synthetic');await page.getByRole('button',{name:'应用筛选',exact:true}).click();await page.getByRole('tab',{name:'薪资分析'}).click();await page.getByRole('combobox',{name:'查看哪类薪资'}).selectOption('CNY/month');await page.locator('.salary-range-details > summary').click();await page.locator('[data-currency=CNY][data-period=month]').waitFor();await page.getByRole('combobox',{name:'查看哪类薪资'}).selectOption('EUR/hour');await page.locator('.salary-range-details > summary').click();await page.locator('[data-currency=EUR][data-period=hour]').waitFor();
    await page.locator('.salary-detail-controls input[type=search]').fill('分组薪资 '+width);await page.locator('.analytics-salary-range:visible').first().waitFor();assert.equal(await page.locator('.analytics-salary-range').count(),1);await shot(page,'analytics-groups-'+width);

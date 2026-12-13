@@ -1,263 +1,341 @@
-import PairSelector from '../components/PairSelector';
+import PairSelector, { AnalysisStart } from '../components/PairSelector';
+import EvidenceAgent from '../components/EvidenceAgent';
 import Icon from '../components/Icon';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { connectJobs, type JobsController } from '../modules/jobs/controller.ts';
 import { useController, useWorkspace } from '../core/WorkspaceContext';
-import { Button, Empty, Feedback, PageHeading } from '../components/ui';
+import { Badge, Button, Feedback, PageHeading } from '../components/ui';
 
 const start = (controller: JobsController) => {
   void controller.load();
 };
+
+const dimNames = {
+  skills: '技能深度',
+  experience: '项目与工作经历',
+  education: '教育要求',
+} as const;
+
 export default function MatchingPage() {
   const { state: s, controller } = useController(connectJobs, start, 'matching');
-  const { store } = useWorkspace();
-  if (!s) return <p role="status">正在读取匹配分析…</p>;
+  const { store, draft } = useWorkspace();
+  const navigate = useNavigate();
+
+  if (!s) {
+    return (
+      <p style={{ color: 'var(--ink-muted)', fontSize: 13 }} role="status">
+        正在读取匹配分析…
+      </p>
+    );
+  }
+
   const c = controller.current!;
   const job = s.jobs.find((row) => row.id === s.jdId);
+  const resume = s.resumes.find((row) => row.id === s.resumeId);
   const r = s.result;
-  const keywordScore = r?.keyword_score ?? r?.score ?? 0;
+  const rawScore = r?.keyword_score ?? r?.score ?? 0;
+  const scoreDisplay = Number.isInteger(rawScore) ? `${rawScore}%` : `${Number(rawScore.toFixed(2))}%`;
   const ai = r?.ai_assessment;
   const ready = Boolean(s.resumeId && s.jdId);
+
+  const ringR = 36;
+  const ringC = 2 * Math.PI * ringR;
+  const ringDash = r && !r.is_mock ? (Math.max(0, Math.min(100, rawScore)) / 100) * ringC : 0;
+
+  function addMissingSkillToResume(skill: string) {
+    if (!resume) {
+      navigate('/resume');
+      return;
+    }
+    const existing = resume.skills || [];
+    const nextSkills = existing.includes(skill) ? existing : [...existing, skill];
+    draft.current = {
+      values: {
+        raw_text: resume.raw_text,
+        name: resume.name || '',
+        education: resume.education || '',
+        skills: nextSkills.join('\n'),
+        experience: [...(resume.experience || [])],
+      },
+      savedId: resume.id,
+      savedSnapshot: null,
+      reviewed: false,
+      imported: true,
+      protectedFields: ['name', 'education', 'skills', 'experience'],
+      candidate: null,
+      aiStatus: 'idle',
+      parseMock: null,
+      pendingSave: null,
+    };
+    navigate('/resume');
+  }
+
   return (
-    <div className="product-page matching-page" data-module="matching">
-      <PageHeading title="匹配分析">先看结论，再看证据和差距。</PageHeading>
-      <PairSelector
-        onChange={(key, value) => {
-          c.choose(key, value);
-          void c.load();
-        }}
+    <div className="matching-page" data-module="matching">
+      <PageHeading
+        title="匹配分析"
+        meta={
+          job
+            ? `深度核查原文证据与面试追问 · 当前目标：${job.title}`
+            : '深度核查简历原文证据、三维度能力评估与面试追问'
+        }
+        actions={
+          r && (
+            <>
+              <Button
+                size="sm"
+                tone="secondary"
+                disabled={s.busy || s.assessmentBusy}
+                onClick={() => void c.match()}
+              >
+                <Icon name="refresh" />
+                重新匹配
+              </Button>
+              <Link
+                id="matching-optimize"
+                className="btn button primary btn-primary btn-sm"
+                to="/diagnosis"
+                onClick={() =>
+                  store.updateSelection({
+                    result: { ...store.getState().result, diagnosisRequested: true },
+                  })
+                }
+              >
+                针对这个岗位优化简历
+                <Icon name="arrow" />
+              </Link>
+            </>
+          )
+        }
       />
-      <Feedback id="jobs-status" error={s.error} busy={s.busy}>
-        {s.busy ? '正在对照简历与岗位技能…' : s.notice}
-      </Feedback>
-      {!ready ? (
-        <Empty title="还没有匹配结果" to="/jobs" cta="选择目标岗位">
-          选择一份已确认的简历和目标岗位后，即可查看匹配度和差距。
-        </Empty>
-      ) : (
-        !r && (
-          <section className="product-empty">
-            <h2>{job?.title || '已选择目标岗位'}</h2>
-            <p>根据当前简历与岗位要求计算匹配，不改变已保存内容。</p>
-            <Button id="jobs-run" tone="primary" disabled={s.busy} onClick={() => void c.match()}>
-              {s.error ? '重试匹配' : '开始匹配'}
-            </Button>
-          </section>
-        )
+
+      {(ready || s.resumes.length > 0 || s.jobs.length > 0) && (
+        <PairSelector mode="matching" onChange={(key, value) => c.choose(key, value)} />
       )}
-      {r && (
-        <section id="jobs-result" className="match-result">
-          <header className="match-overview">
-            <div className="match-score-column">
-              <h2>关键词覆盖率</h2>
-              <p id="match-score" className="match-score">
-                {r.is_mock ? '—' : keywordScore}
-                <span>{r.is_mock ? '' : '%'}</span>
-              </p>
-              {!r.is_mock && (
-                <div className="score-track" aria-hidden="true">
-                  <span style={{ width: `${Math.max(0, Math.min(100, keywordScore))}%` }} />
-                </div>
-              )}
-              <p id="score-caption" className="helper-text">
-                {r.is_mock
-                  ? 'Mock · 演示数据，不展示真实分数'
-                  : '已确认技能中的关键词命中 · 满分 100'}
-              </p>
-            </div>
-            <div className="match-target">
-              <h3>
-                {r.is_mock
-                  ? '当前为演示匹配，请以真实简历分析为准。'
-                  : `已命中 ${r.matched_skills.length} 项岗位关键词，${r.missing_skills.length ? `还有 ${r.missing_skills.length} 项未直接命中。` : '岗位关键词已全部覆盖。'}`}
-              </h3>
-              <p>{job?.title || '当前目标岗位'} · 结合下方证据，找出与岗位相关的经历和能力。</p>
-            </div>
-            {!r.is_mock && (
-              <div className="match-counts">
-                <span>
-                  已命中 <strong>{r.matched_skills.length}</strong>
-                </span>
-                <span>
-                  未命中 <strong>{r.missing_skills.length}</strong>
+
+      {(s.error || s.assessmentError) && (
+        <div style={{ marginBottom: 14 }}>
+          <Feedback id="jobs-status" error={s.error || s.assessmentError} />
+        </div>
+      )}
+
+      {!r ? (
+        <AnalysisStart
+          id="jobs-run"
+          resumeReady={Boolean(s.resumeId)}
+          jobReady={Boolean(s.jdId)}
+          busy={s.busy}
+          emptyTitle="还没有匹配结果"
+          action={s.error ? '重试匹配' : '开始匹配'}
+          note="根据已确认的简历技能与岗位要求计算关键词覆盖率，并支持 DeepSeek 原文证据综合评估。"
+          onRun={() => void c.match()}
+        />
+      ) : (
+        <div id="jobs-result" style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+          {/* Unified Editorial Hero Card: Sculptural Fit Ring + DeepSeek 3D Assessment */}
+          <section className="match-hero-card" aria-label="契合度总览">
+            <div className="score-summary-card">
+              <div className="score-ring-lg">
+                <svg viewBox="0 0 88 88" aria-hidden="true">
+                  <circle
+                    cx="44"
+                    cy="44"
+                    r={ringR}
+                    fill="none"
+                    stroke="var(--bg-subtle)"
+                    strokeWidth="6"
+                  />
+                  <circle
+                    cx="44"
+                    cy="44"
+                    r={ringR}
+                    fill="none"
+                    stroke="var(--accent)"
+                    strokeWidth="6"
+                    strokeLinecap="round"
+                    strokeDasharray={`${ringDash} ${ringC}`}
+                  />
+                </svg>
+                <span id="match-score" className="score-ring-value match-score">
+                  {r.is_mock ? '—' : scoreDisplay}
                 </span>
               </div>
-            )}
-          </header>
-          {!r.is_mock && (
-            <section className="panel match-ai" aria-label="DeepSeek 综合评估">
-              <div className="inline-actions">
-                <h2>DeepSeek 综合评估</h2>
-                {ai && (
-                  <strong className="match-ai-score">
-                    {ai.score}
-                    <small> / 100</small>
-                  </strong>
+
+              <div className="score-copy">
+                <span className="section-label">关键词覆盖率</span>
+                {r.is_mock ? (
+                  <p id="score-caption" style={{ fontSize: 14, fontWeight: 600, color: 'var(--warning)' }}>
+                    Mock · 演示数据，不展示真实分数
+                  </p>
+                ) : (
+                  <>
+                    <p id="score-caption" style={{ fontSize: 15, fontWeight: 600, color: 'var(--ink-primary)' }}>
+                      {`已命中 ${r.matched_skills.length} 项岗位关键词，还有 ${r.missing_skills.length} 项未直接命中。`}
+                    </p>
+                    <p>基于已确认技能与岗位技能词表计算，仅衡量字面覆盖。</p>
+                  </>
                 )}
               </div>
-              <p className="helper-text">
-                结合技能深度、项目经历与岗位教育要求判断；AI 评分供参考，不代表录用概率。
-              </p>
-              <Feedback error={s.assessmentError} busy={s.assessmentBusy}>
-                {s.assessmentBusy ? '正在核对岗位要求与简历证据，关键词结果可继续查看…' : ''}
-              </Feedback>
-              {ai ? (
-                <>
-                  <p>{ai.summary}</p>
+            </div>
+
+            {!r.is_mock && <div className="match-hero-divider" aria-hidden="true" />}
+
+            {!r.is_mock && (
+              <div aria-label="DeepSeek 综合评估" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                  <span className="section-label">DeepSeek 三维度综合评估</span>
+                  {ai ? (
+                    <Badge tone="accent" className="match-ai-score">
+                      {ai.score} / 100
+                    </Badge>
+                  ) : (
+                    <Button
+                      id="match-assess"
+                      size="sm"
+                      tone="secondary"
+                      disabled={s.busy || s.assessmentBusy}
+                      onClick={() => void c.assess()}
+                    >
+                      <Icon name="diagnosis" />
+                      {s.assessmentBusy ? '评估中…' : s.assessmentError ? '重试综合评估' : '开始综合评估'}
+                    </Button>
+                  )}
+                </div>
+
+                {ai ? (
                   <div className="match-ai-dimensions">
-                    {ai.dimensions.map((d) => (
-                      <details key={d.dimension}>
-                        <summary>
-                          {
-                            {
-                              skills: '技能深度',
-                              experience: '项目与工作经历',
-                              education: '教育要求',
-                            }[d.dimension]
-                          }
-                          <strong>{d.applicable ? `${d.score} 分` : '不计分'}</strong>
-                        </summary>
-                        <p>{d.reason}</p>
-                        <h4>岗位依据</h4>
-                        {d.jd_quotes.length ? (
-                          d.jd_quotes.map((q, i) => <blockquote key={i}>{q}</blockquote>)
-                        ) : (
-                          <p>岗位未提出该维度的明确要求。</p>
+                    <p style={{ fontSize: 13.5, color: 'var(--ink-secondary)', lineHeight: 1.65 }}>
+                      {ai.summary}
+                    </p>
+                    {ai.dimensions.map((dim) => (
+                      <div key={dim.dimension} className="dim-row">
+                        <div className="dim-row-head">
+                          <strong>{dimNames[dim.dimension] || dim.dimension}</strong>
+                          <span className="tabular" style={{ color: 'var(--ink-muted)' }}>
+                            {dim.applicable ? `${dim.score} / 100` : '不适用'}
+                          </span>
+                        </div>
+                        {dim.applicable && (
+                          <div className="progress-track">
+                            <div
+                              className={`progress-fill ${dim.score >= 70 ? 'is-success' : ''}`}
+                              style={{ width: `${Math.max(0, Math.min(100, dim.score))}%` }}
+                            />
+                          </div>
                         )}
-                        <h4>简历证据</h4>
-                        {d.resume_quotes.length ? (
-                          d.resume_quotes.map((q, i) => <blockquote key={i}>{q}</blockquote>)
-                        ) : (
-                          <p>暂无引用证据。</p>
+                        <p style={{ fontSize: 12.5, color: 'var(--ink-muted)', lineHeight: 1.55 }}>
+                          {dim.reason}
+                        </p>
+                        {(dim.resume_quotes.length > 0 || dim.jd_quotes.length > 0) && (
+                          <details style={{ fontSize: 12, color: 'var(--ink-secondary)' }}>
+                            <summary style={{ cursor: 'pointer', color: 'var(--accent)', fontWeight: 500 }}>
+                              查看引用原文 ({dim.resume_quotes.length + dim.jd_quotes.length})
+                            </summary>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
+                              {dim.resume_quotes.map((q, qi) => (
+                                <blockquote key={`r-${qi}`} className="dim-evidence-quote">
+                                  {q}
+                                </blockquote>
+                              ))}
+                              {dim.jd_quotes.map((q, qi) => (
+                                <blockquote key={`j-${qi}`} className="dim-evidence-quote">
+                                  {q}
+                                </blockquote>
+                              ))}
+                            </div>
+                          </details>
                         )}
-                      </details>
+                      </div>
                     ))}
                   </div>
-                  <p className="helper-text">
-                    技能 50% · 经历 35% · 教育
-                    15%；不适用维度排除后按比例计分。结果已保存；重新匹配可发起新评估。
+                ) : (
+                  <p style={{ fontSize: 13.5, color: 'var(--ink-secondary)', lineHeight: 1.6 }}>
+                    从技能深度、项目经历与教育背景三维度核查原文证据，不代表录用概率。
                   </p>
-                </>
-              ) : (
-                <Button
-                  id="match-assess"
-                  disabled={s.busy || s.assessmentBusy}
-                  onClick={() => void c.assess()}
-                >
-                  {s.assessmentBusy
-                    ? '正在评估…'
-                    : s.assessmentError
-                      ? '重试综合评估'
-                      : '开始综合评估'}
-                </Button>
-              )}
-            </section>
-          )}
+                )}
+              </div>
+            )}
+          </section>
+
+          {/* Open Borderless Two-Column Skill Audit */}
           <div className="ability-grid">
-            {(
-              [
-                ['已命中关键词', r.matched_skills, 'matched', 'matched-skills'],
-                ['未直接命中', r.missing_skills, 'missing', 'missing-skills'],
-              ] as const
-            ).map(([label, values, tone, id]) => (
-              <section className={tone} key={id}>
-                <h3>
-                  <span className="ability-symbol">
-                    {tone === 'matched' ? <Icon name="check" /> : '!'}
-                  </span>
-                  {label} <small>（{values.length}项）</small>
-                </h3>
-                <ul id={id} className="skill-list">
-                  {values.length ? (
-                    values.map((value, i) => (
-                      <li key={i}>
-                        <span className="ability-symbol">
-                          {tone === 'matched' ? <Icon name="check" /> : '!'}
-                        </span>
-                        <strong>{value}</strong>
-                        <span className="skill-explanation">
-                          {tone === 'matched'
-                            ? '已确认技能描述中有对应关键词'
-                            : '技能描述未直接命中，可结合项目证据核对'}
-                        </span>
-                      </li>
-                    ))
-                  ) : (
-                    <li className="helper-text">暂无</li>
-                  )}
+            <section className="ability-col" aria-label="已命中关键词">
+              <div className="ability-col-head">
+                <h2>已命中关键词</h2>
+                <Badge tone="success">{r.matched_skills.length} 项</Badge>
+              </div>
+              {r.matched_skills.length > 0 ? (
+                <ul className="ability-list">
+                  {r.matched_skills.map((skill) => (
+                    <li key={skill} className="skill-chip is-success">
+                      <strong>{skill}</strong>
+                    </li>
+                  ))}
                 </ul>
-              </section>
-            ))}
-          </div>
-          <div className="match-reading-layout">
-            <section className="match-evidence">
-              <h3>
-                <Icon name="chart" />
-                评分依据
-              </h3>
-              <ul id="gap-analysis">
-                {r.gap_analysis.slice(0, 3).map((value, i) => (
-                  <li key={i}>{value}</li>
-                ))}
-              </ul>
-              {r.gap_analysis.length > 3 && (
-                <details className="more-evidence">
-                  <summary>展开其余 {r.gap_analysis.length - 3} 条依据</summary>
-                  <ul>
-                    {r.gap_analysis.slice(3).map((value, i) => (
-                      <li key={i}>{value}</li>
-                    ))}
-                  </ul>
-                </details>
+              ) : (
+                <p style={{ fontSize: 13, color: 'var(--ink-muted)' }}>暂无直接命中的关键词。</p>
               )}
             </section>
-            <section className="match-next panel">
-              <h3>
-                <Icon name="diagnosis" />
-                下一步建议
-              </h3>
-              <p>
-                <span className="step-number">1</span>
-                <strong>针对这个岗位优化简历</strong>
+
+            <section className="ability-col" aria-label="未直接命中">
+              <div className="ability-col-head">
+                <h2>未直接命中</h2>
+                <Badge tone="warn">{r.missing_skills.length} 项</Badge>
+              </div>
+              {r.missing_skills.length > 0 ? (
+                <ul className="ability-list">
+                  {r.missing_skills.map((skill) => (
+                    <li key={skill}>
+                      <button
+                        type="button"
+                        className="skill-chip is-missing is-interactive"
+                        title="如真实具备此技能，点击加入简历草稿"
+                        onClick={() => addMissingSkillToResume(skill)}
+                      >
+                        + {skill}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p style={{ fontSize: 13, color: 'var(--success)' }}>全部岗位关键词均已覆盖。</p>
+              )}
+              <p id="match-context-note" style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
+                关键词未命中不代表你不会。请核实项目经历，如真实掌握可点击上方标签直接补充进简历草稿。
               </p>
-              <p className="helper-text">基于匹配结果，突出相关经历，补充关键技能描述。</p>
-              <div className="inline-actions">
-                <Link
-                  id="matching-optimize"
-                  className="button primary"
-                  to="/diagnosis"
-                  onClick={() =>
-                    store.updateSelection({
-                      result: { ...store.getState().result, diagnosisRequested: true },
-                    })
-                  }
-                >
-                  针对这个岗位优化简历 →
-                </Link>
-                <Button
-                  tone="ghost"
-                  disabled={s.busy || s.assessmentBusy}
-                  onClick={() => void c.match()}
-                >
-                  重新匹配
-                </Button>
-              </div>{' '}
-              <p>
-                <span className="step-number">2</span>
-                <strong>补强关键能力</strong>
-              </p>
-              <Link to="/resume">返回简历补充真实经历 →</Link>
-              <p>
-                <span className="step-number">3</span>
-                <strong>探索其他岗位</strong>
-              </p>
-              <Link to="/jobs">重新选择目标岗位 →</Link>
             </section>
           </div>
-          <p id="match-context-note" className="helper-text">
-            关键词未命中不代表你不会；请结合综合评估的原文证据核对，按真实经历补充。
-          </p>
-        </section>
+
+          {/* Open Hairline Scoring Evidence */}
+          <section className="evidence-section" aria-label="评分依据">
+            <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
+              <h2>评分依据</h2>
+              <span className="tabular" style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                {r.gap_analysis.length} 条
+              </span>
+            </div>
+            <ol id="gap-analysis" className="evidence-list">
+              {r.gap_analysis.slice(0, 3).map((item, i) => (
+                <li key={i}>{item}</li>
+              ))}
+            </ol>
+            {r.gap_analysis.length > 3 && (
+              <details className="more-evidence helper-disclosure">
+                <summary>展开其余 {r.gap_analysis.length - 3} 条评分依据</summary>
+                <ol className="evidence-list" start={4} style={{ marginTop: 8 }}>
+                  {r.gap_analysis.slice(3).map((item, i) => (
+                    <li key={i}>{item}</li>
+                  ))}
+                </ol>
+              </details>
+            )}
+          </section>
+
+          {/* Full-Width Interactive Evidence & Interview Prep Agent */}
+          {ready && s.resumeId && s.jdId && (
+            <EvidenceAgent resume_id={s.resumeId} jd_id={s.jdId} />
+          )}
+        </div>
       )}
     </div>
   );

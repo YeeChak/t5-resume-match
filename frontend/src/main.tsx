@@ -1,16 +1,14 @@
+import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import './design-system/tokens.css';
+import './design-system/base.css';
+import './design-system/primitives.css';
+import './design-system/layout.css';
+import './design-system/modules.css';
 import App from './App';
-import './styles.css';
-import './workspaces.css';
-import './studio.css';
-import './responsive.css';
 
-// Keep existing bookmarks (#resume, #jobs, etc.) while Router owns new navigation.
-if (/^#(?:home|resume|jobs|matching|diagnosis|analytics)$/.test(location.hash)) {
-  history.replaceState(
-    null,
-    '',
-    location.pathname + location.search + '#/' + location.hash.slice(1),
-  );
-}
-createRoot(document.getElementById('root')!).render(<App />);
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+);

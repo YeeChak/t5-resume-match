@@ -104,6 +104,12 @@ export default function AISettingsPanel() {
   }, []);
 
   const current = settings?.modules[module];
+  const configurable =
+    settings && Object.values(settings.modules).some((value) => value.configurable);
+  const editor = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (editing) editor.current?.querySelector<HTMLElement>('select, input')?.focus();
+  }, [editing]);
   const profile = settings?.profiles.find((entry) => entry.id === profileId);
   const source = profile || (!isNew ? current : undefined);
   const targets = [module];
@@ -231,7 +237,9 @@ export default function AISettingsPanel() {
   return (
     <div className="ai-settings-panel">
       <p className="ai-settings-intro">
-        管理多份模型连接，在每行右侧勾选需要使用的功能。配置保留在本机。
+        {configurable
+          ? '为不同任务选择模型。连接配置仅保存在本机。'
+          : '查看各项任务当前使用的模型。'}
       </p>
       {settings?.warning && (
         <p role="alert" className="feedback" data-error="true">
@@ -255,11 +263,7 @@ export default function AISettingsPanel() {
             <h3>模型配置</h3>
             <Button
               tone="primary"
-              disabled={
-                Boolean(busy) ||
-                editing ||
-                !Object.values(settings.modules).some((value) => value.configurable)
-              }
+              disabled={Boolean(busy) || editing || !configurable}
               onClick={() => {
                 setProfileId('');
                 setIsNew(true);
@@ -288,7 +292,9 @@ export default function AISettingsPanel() {
           <div className="ai-provider-list" aria-label="模型配置列表">
             {!settings.profiles.length && (
               <p className="ai-provider-empty">
-                还没有模型配置，点击“新建配置”添加 DeepSeek 或其他服务商。
+                {configurable
+                  ? '点击“新建配置”连接 DeepSeek 或其他服务商。'
+                  : '当前运行模式不支持修改模型配置。'}
               </p>
             )}
             {settings.profiles.map((entry) => {
@@ -376,13 +382,15 @@ export default function AISettingsPanel() {
               );
             })}
           </div>
-          <p className="field-help">
-            每个功能只能使用一份配置，勾选其他配置会立即切换。取消勾选恢复默认，正在使用的配置需先取消勾选才能删除。
-          </p>
+          {settings.profiles.length > 0 && (
+            <p className="field-help">
+              每项任务只能选择一份配置，勾选后立即生效。取消勾选可恢复默认。删除配置前，请先取消所有勾选。
+            </p>
+          )}
           <div className="ai-provider-defaults">
             {(Object.keys(moduleLabels) as Module[]).map((key) => (
               <span key={key}>
-                {moduleLabels[key]}：
+                <strong>{moduleLabels[key]}</strong>
                 {settings.profiles.find((entry) => entry.id === settings.modules[key].profile_id)
                   ?.name || `默认配置（${settings.modules[key].model || '离线'}）`}
               </span>
@@ -390,6 +398,7 @@ export default function AISettingsPanel() {
           </div>
           {editing && (
             <form
+              ref={editor}
               onSubmit={(event) => {
                 event.preventDefault();
                 void act('store');

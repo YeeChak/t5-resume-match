@@ -34,6 +34,24 @@ async function post(route, body) {
       await page.locator('#match-assess').waitFor();
       assert.equal(await page.locator('#match-score').innerText(), '75%');
       let calls = 0;
+      const assistant = page.getByRole('region', { name: '求职助手' });
+      await assistant.getByRole('button', { name: '生成修改清单' }).click();
+      await assistant.getByText(/修改清单 · 已完成 0\/4/).waitFor();
+      assert.match(await assistant.innerText(), /使用 C\+\+ 开发课程网络服务/);
+      await assistant.locator('li input').first().check();
+      await assistant.getByText(/已完成 1\/4/).waitFor();
+      await assistant.getByRole('button', { name: '练习面试追问' }).click();
+      await assistant.getByText(/面试追问 · 已完成 0\/4/).waitFor();
+      await assistant.locator('summary').click();
+      assert.match(await assistant.innerText(), /本地规划/);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await assistant.evaluate(el => el.scrollIntoView({block:'start',behavior:'instant'}));
+      await page.screenshot({ path: path.join(out, `agent-${width}.png`) });
+      const download = page.waitForEvent('download');
+      await assistant.getByText('导出清单与证据').click();
+      assert.match(fs.readFileSync(await (await download).path(), 'utf8'), /使用 C\+\+ 开发课程网络服务/);
+      await assistant.getByText('排除此片段并重试').first().click();
+      await assistant.locator('blockquote').waitFor({state:'detached'});
       await page.route('**/api/v1/matches/*/assessment', route => {
         calls++;
         if (calls === 1) return route.fulfill({ status: 502, json: { error: { message: '上游内容过滤，未生成综合评估。' } } });

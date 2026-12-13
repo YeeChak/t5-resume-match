@@ -1,216 +1,397 @@
-import ProgressDial from '../components/ProgressDial';
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { createApi } from '../core/api';
 import { analyticsTopics } from '../core/analytics-navigation';
-import type { JD, Resume } from '../core/contracts';
+import type { AnalysisResponse, JD, Resume } from '../core/contracts';
 import { useWorkspace } from '../core/WorkspaceContext';
 import { completedSteps, nextStep, steps } from '../core/state';
+import { partitionJobSkills } from '../core/resumeApply';
 import Icon from '../components/Icon';
-import { NextLink } from '../components/ui';
+import { Badge, NextLink } from '../components/ui';
+
+function norm(value: string) {
+  return value.normalize('NFKC').trim().toLowerCase();
+}
+
+function formatEditorialDate() {
+  const now = new Date();
+  const weekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+  return `${now.getFullYear()}年${now.getMonth() + 1}月${now.getDate()}日 · ${weekdays[now.getDay()]}`;
+}
+
+const stepDescriptions = [
+  '导入原文，在纸感画布核对真实经历',
+  '锁定目标岗位，实时计算技能重合',
+  '核查原文证据、能力缺口与面试追问',
+  '行内红线审查，一键接受或撤销修改',
+];
 
 export default function HomePage() {
-  const { state, draft } = useWorkspace();
+  const { state, draft, store } = useWorkspace();
+  const navigate = useNavigate();
   const active = nextStep(state);
   const complete = completedSteps(state);
   const step = steps[Math.min(active, 3)];
-  const [names, setNames] = useState({ resume: '', job: '' });
+
+  const [activeResume, setActiveResume] = useState<Resume | null>(null);
+  const [activeJob, setActiveJob] = useState<JD | null>(null);
+  const [recentJobs, setRecentJobs] = useState<JD[]>([]);
+  const [market, setMarket] = useState<AnalysisResponse['market'] | null>(null);
+  const [loadErr, setLoadErr] = useState<{ resume?: boolean; job?: boolean }>({});
+
   useEffect(() => {
     const abort = new AbortController();
     const api = createApi({ signal: abort.signal });
-    Promise.all([
+    Promise.allSettled([
       state.resumeId
-        ? api
-            .request<Resume>('/api/v1/resumes/' + encodeURIComponent(state.resumeId))
-            .then((r) => r.data.name || '已确认简历')
-        : Promise.resolve(''),
+        ? api.request<Resume>('/api/v1/resumes/' + encodeURIComponent(state.resumeId))
+        : Promise.resolve(null),
       state.jdId
-        ? api
-            .request<JD>('/api/v1/jobs/' + encodeURIComponent(state.jdId))
-            .then((r) => r.data.title)
-        : Promise.resolve(''),
-    ])
-      .then(([resume, job]) => {
-        if (!abort.signal.aborted) setNames({ resume, job });
-      })
-      .catch(() => {
-        if (!abort.signal.aborted)
-          setNames({
-            resume: state.resumeId ? '已选择的确认版本' : '',
-            job: state.jdId ? '已选择的目标岗位' : '',
-          });
+        ? api.request<JD>('/api/v1/jobs/' + encodeURIComponent(state.jdId))
+        : Promise.resolve(null),
+      api.request<JD[]>('/api/v1/jobs?limit=24&offset=0'),
+      api.analytics(),
+    ]).then(([resResume, resJob, resJobs, resAnalytics]) => {
+      if (abort.signal.aborted) return;
+      setActiveResume(
+        resResume.status === 'fulfilled' && resResume.value ? resResume.value.data : null,
+      );
+      setActiveJob(resJob.status === 'fulfilled' && resJob.value ? resJob.value.data : null);
+      setLoadErr({
+        resume: resResume.status === 'rejected',
+        job: resJob.status === 'rejected',
       });
+      if (resJobs.status === 'fulfilled') setRecentJobs(resJobs.value.data);
+      if (resAnalytics.status === 'fulfilled') setMarket(resAnalytics.value.data.market);
+    });
     return () => abort.abort();
   }, [state.resumeId, state.jdId]);
-  const ctas = [
-    draft.current?.values.raw_text ? '继续核对简历' : '从导入简历开始',
-    '继续选择目标岗位',
-    '查看匹配分析',
-    '针对岗位优化简历',
-    '查看建议并核实修改',
-  ];
-  const hasDraft = Boolean(draft.current?.values.raw_text);
-  const headlines = [
-    hasDraft ? '继续整理你的简历' : '导入并确认简历',
-    '选择目标岗位',
-    '查看岗位匹配结果',
-    '优化简历内容',
-    '核对建议，完善简历',
-  ];
-  const descriptions = [
-    hasDraft
-      ? '草稿还在。核对原文和经历，确认后即可选择岗位。'
-      : '上传文件或粘贴简历原文，核对关键信息后即可开始岗位匹配。',
-    '从岗位库选择目标，或粘贴一份新的招聘要求。',
-    '对照简历和岗位要求，查看关键词命中情况和需要补充的技能。',
-    '结合匹配结果，逐条查看经历描述和关键词建议。',
-    '对照原文检查每一条建议，只采用符合真实经历的修改。',
-  ];
-  const done = complete.filter(Boolean).length;
+
+  const ownedSet = useMemo(
+    () => new Set((activeResume?.skills || []).map(norm)),
+    [activeResume],
+  );
+
+  const rankedJobs = useMemo(() => {
+    return recentJobs
+      .filter((item) => item.id !== state.jdId)
+      .map((item) => {
+        const { all } = partitionJobSkills(item.skills || [], item.tools || []);
+        const hits = all.filter((s) => ownedSet.has(norm(s))).length;
+        const pct = all.length ? Math.round((hits / all.length) * 100) : 0;
+        return { job: item, hits, total: all.length, pct };
+      })
+      .sort((a, b) => b.pct - a.pct || b.hits - a.hits)
+      .slice(0, 4);
+  }, [recentJobs, ownedSet, state.jdId]);
+
+  const draftPending = !!draft.current?.values.raw_text;
+  const [title, detail, cta] = [
+    draftPending
+      ? ['继续整理你的简历', '草稿已保留在本地，核对真实经历后即可对照目标岗位。', '继续核对简历']
+      : ['从真实经历出发，精修下一份简历', '在一个连贯工作台里完成文档打磨、岗位契合核查与 AI 差异润色。', '导入简历'],
+    ['选择你的目标岗位', '从岗位库快速锁定目标，或结构化录入新的招聘要求。', '选择目标岗位'],
+    ['核对简历与岗位的契合度', '看清已命中技能、能力缺口与原文依据，避免盲目修改。', '查看匹配分析'],
+    ['开始 AI 差异润色', '对照原文逐句优化表达，保留事实边界并一键应用回简历。', '优化简历'],
+    ['核对你的修改建议', '逐条审查差异表达，应用到文档并直接导出 PDF 成稿。', '查看建议'],
+  ][active];
+
+  const match = complete[2] ? state.result?.match : null;
+  const liveJobFit = useMemo(() => {
+    if (!activeJob || !activeResume) return null;
+    const { all } = partitionJobSkills(activeJob.skills || [], activeJob.tools || []);
+    const matched = all.filter((s) => ownedSet.has(norm(s)));
+    const missing = all.filter((s) => !ownedSet.has(norm(s)));
+    return {
+      pct: all.length ? Math.round((matched.length / all.length) * 100) : 0,
+      matched,
+      missing,
+      total: all.length,
+    };
+  }, [activeJob, activeResume, ownedSet]);
+
+  const displayScore =
+    match && !match.is_mock
+      ? Math.round(match.keyword_score ?? match.score ?? 0)
+      : liveJobFit
+        ? liveJobFit.pct
+        : null;
+
+  const ringR = 32;
+  const ringC = 2 * Math.PI * ringR;
+  const ringDash = displayScore !== null ? (displayScore / 100) * ringC : 0;
+
+  const topMarketSkills = (market?.skill_frequency || []).slice(0, 5);
+  const maxSkillCount = topMarketSkills[0]?.job_count || 1;
+
   return (
-    <div className="home-page" data-module="home">
-      <header className="home-heading">
-        <h1 id="home-title" tabIndex={-1}>
-          求职工作台
-        </h1>
-        <time>
-          {new Intl.DateTimeFormat('zh-CN', {
-            month: 'long',
-            day: 'numeric',
-            weekday: 'long',
-          }).format(new Date())}
-        </time>
-      </header>
-      <div className="home-task">
-        <section className="home-hero" aria-labelledby="next-title">
-          <ProgressDial completed={complete} />
-          <div className="hero-copy">
-            <p className="hero-greeting">
-              {active === 4 ? '核对建议' : '下一步'} <span aria-hidden="true">/</span> {step.title}
-            </p>
-            <h2 id="next-title">{headlines[active]}</h2>
-            <p>{descriptions[active]}</p>
-            <div className="inline-actions">
-              <NextLink id="home-next" to={step.path}>
-                {ctas[active]} <Icon name="arrow" />
-              </NextLink>
-              <Link to={active === 0 ? '/jobs' : '/resume'} className="hero-secondary">
-                {active === 0 ? '选择目标岗位' : '查看简历'}
+    <div className="home-page desk" data-module="home">
+      {/* Asymmetric Editorial Hero + Elevated Warm Paper Dossier */}
+      <header className="home-editorial-hero journey">
+        <div className="home-hero-copy">
+          <span className="home-hero-date">{formatEditorialDate()}</span>
+          <h1 id="home-title" className="home-hero-title" tabIndex={-1}>
+            {title}
+          </h1>
+          <p className="home-hero-sub">{detail}</p>
+          <div className="home-hero-actions">
+            <NextLink id="home-next" to={step.path} className="btn-lg">
+              {cta}
+              <Icon name="arrow" />
+            </NextLink>
+            <Link className="btn btn-secondary" to="/resume">
+              <Icon name="resume" />
+              打开简历画布
+            </Link>
+            <Link className="btn btn-ghost" to="/jobs/new">
+              <Icon name="plus" />
+              录入岗位
+            </Link>
+          </div>
+        </div>
+
+        {/* Elevated Warm Paper Active Dossier Card */}
+        <section className="dossier-card" aria-label="当前投递工作组">
+          <div className="dossier-head">
+            <span className="dossier-title">当前投递档案</span>
+            <Badge tone={complete[3] ? 'success' : complete[2] ? 'accent' : 'neutral'}>
+              {complete[3]
+                ? '已生成建议'
+                : complete[2]
+                  ? '已完成匹配'
+                  : complete[1]
+                    ? '待匹配分析'
+                    : complete[0]
+                      ? '待选择岗位'
+                      : '等待导入简历'}
+            </Badge>
+          </div>
+
+          <div className="dossier-body">
+            <div className="dossier-meta">
+              <div className="dossier-row">
+                <span className="dossier-row-label">简历版本</span>
+                <span className="dossier-row-value">
+                  {activeResume
+                    ? activeResume.name || '已确认简历'
+                    : loadErr.resume
+                      ? '简历名称读取失败'
+                      : draftPending
+                        ? '本地草稿待核对'
+                        : '尚未导入'}
+                </span>
+              </div>
+              <div className="dossier-row">
+                <span className="dossier-row-label">目标岗位</span>
+                <span className="dossier-row-value">
+                  {activeJob
+                    ? activeJob.title
+                    : loadErr.job
+                      ? '岗位名称读取失败'
+                      : '尚未选定目标岗位'}
+                </span>
+              </div>
+              {liveJobFit && liveJobFit.total > 0 ? (
+                <div className="tag-row">
+                  {liveJobFit.matched.slice(0, 4).map((sk) => (
+                    <span key={sk} className="skill-chip is-matched">
+                      {sk}
+                    </span>
+                  ))}
+                  {liveJobFit.missing.slice(0, 2).map((sk) => (
+                    <span key={sk} className="skill-chip is-missing">
+                      待补 {sk}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                activeResume &&
+                activeResume.skills.length > 0 && (
+                  <div className="tag-row">
+                    {activeResume.skills.slice(0, 5).map((sk) => (
+                      <span key={sk} className="skill-chip">
+                        {sk}
+                      </span>
+                    ))}
+                  </div>
+                )
+              )}
+            </div>
+
+            {displayScore !== null && (
+              <div className="dossier-ring" aria-label={`关键词契合度 ${displayScore}%`}>
+                <svg viewBox="0 0 76 76">
+                  <circle
+                    cx="38"
+                    cy="38"
+                    r={ringR}
+                    fill="none"
+                    stroke="var(--bg-subtle)"
+                    strokeWidth="5"
+                  />
+                  <circle
+                    cx="38"
+                    cy="38"
+                    r={ringR}
+                    fill="none"
+                    stroke="var(--accent)"
+                    strokeWidth="5"
+                    strokeLinecap="round"
+                    strokeDasharray={`${ringDash} ${ringC}`}
+                  />
+                </svg>
+                <span className="dossier-ring-value">{displayScore}%</span>
+              </div>
+            )}
+          </div>
+
+          <div className="dossier-footer">
+            <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+              <Link className="btn-link" to="/resume">
+                编辑画布
+              </Link>
+              <Link className="btn-link" to="/resume/history">
+                版本库
+              </Link>
+              <Link className="btn-link" to="/matching">
+                匹配证据
+              </Link>
+              <Link className="btn-link" to="/diagnosis">
+                AI 润色
               </Link>
             </div>
+            {liveJobFit && (
+              <span className="tabular" style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                命中 {liveJobFit.matched.length} / {liveJobFit.total} 项
+              </span>
+            )}
           </div>
         </section>
-        <section className="home-progress" aria-labelledby="progress-title">
-          <header>
-            <h2 id="progress-title">当前进度</h2>
-            <span>{done} / 4 已完成</span>
-          </header>
-          <ol className="workflow-steps">
-            {steps.map((item, i) => (
+      </header>
+
+      {/* Open Horizontal 4-Step Editorial Journey Strip */}
+      <nav aria-label="当前进度">
+        <ol className="journey-strip trail">
+          {steps.map((item, idx) => {
+            const isDone = complete[idx];
+            const isCurrent = active === idx;
+            return (
               <li
                 key={item.path}
-                data-state={complete[i] ? 'complete' : i === active ? 'current' : 'pending'}
+                data-state={isDone ? 'done' : isCurrent ? 'current' : 'pending'}
+                className={`journey-step-card ${isDone ? 'is-done' : ''} ${isCurrent ? 'is-current' : ''}`}
               >
-                <Link to={item.path} aria-current={i === active ? 'step' : undefined}>
-                  <span className="step-number">{complete[i] ? <Icon name="check" /> : i + 1}</span>
-                  <span>
-                    <strong>{['确认简历', '选择岗位', '查看匹配', 'AI 优化'][i]}</strong>
-                    <small>
-                      {complete[i]
-                        ? [
-                            '已确认',
-                            '已选择',
-                            state.result?.match?.is_mock ? '已查看演示' : '已生成分析',
-                            state.result?.diagnosis?.is_mock ? '已生成演示建议' : '已生成建议',
-                          ][i]
-                        : ['上传或编辑', '设定目标', '尚未分析', '生成建议'][i]}
-                    </small>
+                <Link to={item.path}>
+                  <span className="journey-step-num" aria-hidden="true">
+                    {isDone ? '✓' : idx + 1}
+                  </span>
+                  <span className="journey-step-copy">
+                    <span className="journey-step-title">{item.title}</span>
+                    <span className="journey-step-note">{stepDescriptions[idx]}</span>
                   </span>
                 </Link>
               </li>
-            ))}
-          </ol>
+            );
+          })}
+        </ol>
+      </nav>
+
+      {/* Open Borderless Two-Column Editorial Index (ZERO 4-box dashboard grid) */}
+      <div className="home-editorial-lower">
+        <section className="editorial-section" aria-label="快捷切换目标岗位">
+          <div className="editorial-section-head">
+            <h2>目标岗位速览</h2>
+            <Link className="btn-link" to="/jobs">
+              全部岗位 ({recentJobs.length}) →
+            </Link>
+          </div>
+          {rankedJobs.length > 0 ? (
+            <ul className="home-job-list">
+              {rankedJobs.map(({ job: item, pct, hits, total }) => (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    className="home-job-row"
+                    onClick={() => {
+                      store.updateSelection({ jdId: item.id });
+                      navigate(state.resumeId ? '/matching' : '/jobs');
+                    }}
+                  >
+                    <div className="home-job-row-info">
+                      <div className="home-job-row-title">{item.title}</div>
+                      <div className="home-job-row-sub">
+                        {[item.company, item.location, item.salary].filter(Boolean).join(' · ') ||
+                          `${total} 项技能要求`}
+                      </div>
+                    </div>
+                    {activeResume && total > 0 && (
+                      <span className="home-job-row-score">
+                        {pct}% · {hits}/{total}
+                      </span>
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p style={{ fontSize: 13.5, color: 'var(--ink-muted)', padding: '8px 0' }}>
+              还没有更多目标岗位。
+              <Link className="btn-link" style={{ marginLeft: 8 }} to="/jobs/new">
+                立即录入新岗位 →
+              </Link>
+            </p>
+          )}
         </section>
-      </div>
-      <section className="home-materials" aria-labelledby="home-materials-title">
-        <h2 id="home-materials-title" className="materials-heading">
-          申请材料
-        </h2>
-        <div className="home-material-row">
-          <span className="material-icon">
-            <Icon name="resume" />
-          </span>
-          <div>
-            <h2>
-              {names.resume ||
-                (state.resumeId
-                  ? '正在读取…'
-                  : draft.current?.values.raw_text
-                    ? '有待核对的简历草稿'
-                    : '尚未确认简历')}
-            </h2>
-            <p>
-              {state.resumeId ? '已确认，可用于岗位分析。' : '支持 PDF、DOCX、TXT 或直接粘贴原文。'}
-            </p>
-          </div>
-          <div className="material-actions">
-            <Link className="button secondary accent" to="/resume">
-              {state.resumeId ? '查看确认版本' : hasDraft ? '继续编辑' : '上传简历'}{' '}
-              <Icon name="arrow" />
-            </Link>
-            <Link className="button secondary" to="/resume/history">
-              历史简历
-            </Link>
-          </div>
-        </div>
-        <div className="home-material-row">
-          <span className="material-icon">
-            <Icon name="jobs" />
-          </span>
-          <div>
-            <h2>{names.job || (state.jdId ? '正在读取…' : '尚未选择目标岗位')}</h2>
-            <p>
-              {state.result?.match
-                ? state.result.match.is_mock
-                  ? 'Mock · 本次匹配为演示结果，不提供真实评分。'
-                  : `当前匹配度 ${state.result.match.score}% · ${state.result.match.missing_skills.length} 项技能尚未在简历中体现。`
-                : '选择准备申请的岗位。'}
-            </p>
-          </div>
-          <div className="material-actions">
-            <Link className="button secondary accent" to="/jobs">
-              {state.jdId ? '查看或更换目标' : '选择岗位'} <Icon name="arrow" />
-            </Link>
-            <Link className="button secondary" to="/analytics?tab=jobs">
+
+        <section className="editorial-section" aria-label="市场技能脉搏">
+          <div className="editorial-section-head">
+            <h2>市场技能脉搏</h2>
+            <Link className="btn-link" to="/analytics?tab=jobs">
               浏览岗位样本
             </Link>
           </div>
-        </div>
-      </section>
-      <aside className="home-insight">
-        <div className="section-heading">
-          <div>
-            <h2>市场洞察</h2>
-          </div>
-          <Link className="insight-overview" to="/analytics">
-            查看洞察 <Icon name="arrow" />
-          </Link>
-        </div>
-        <div className="insight-links">
-          {analyticsTopics.map((topic) => (
-            <Link key={topic.id} to={`/analytics?tab=${topic.id}`}>
-              <span className="material-icon">
+
+          {topMarketSkills.length > 0 ? (
+            <div className="pulse-bars">
+              {topMarketSkills.map((row) => {
+                const owned = ownedSet.has(norm(row.skill));
+                const pct = Math.max(10, Math.round((row.job_count / maxSkillCount) * 100));
+                return (
+                  <div key={row.skill} className="pulse-bar-row">
+                    <span className={`pulse-bar-name ${owned ? 'is-owned' : ''}`}>
+                      {row.skill}
+                    </span>
+                    <div className="pulse-bar-track" aria-hidden="true">
+                      <div
+                        className={`pulse-bar-fill ${owned ? 'is-owned' : ''}`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    <span className="pulse-bar-count">{row.job_count} 岗</span>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p style={{ fontSize: 13.5, color: 'var(--ink-muted)' }}>
+              录入或导入岗位样本后，这里会实时对照你的简历展示高频技能。
+            </p>
+          )}
+
+          <div className="home-market-links topics">
+            {analyticsTopics.map((topic) => (
+              <Link
+                key={topic.id}
+                className="btn btn-secondary btn-sm"
+                to={`/analytics?tab=${topic.id}`}
+              >
                 <Icon name={topic.icon} />
-              </span>
-              <span>
-                <strong>{topic.label}</strong>
-                <small>{topic.description}</small>
-              </span>
-              <Icon name="arrow" />
-            </Link>
-          ))}
-        </div>
-      </aside>
+                <strong style={{ fontWeight: 500 }}>{topic.label}</strong>
+              </Link>
+            ))}
+          </div>
+        </section>
+      </div>
     </div>
   );
 }

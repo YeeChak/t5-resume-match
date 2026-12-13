@@ -169,7 +169,7 @@ describe('React routes and task workspace', () => {
   it('searches within the job list and permits browsing before resume confirmation', async () => {
     const store = page('/');
     expect(
-      Array.from(document.querySelectorAll('.insight-links a')).map((link) => [
+      Array.from(document.querySelectorAll('.topics a')).map((link) => [
         link.querySelector('strong')?.textContent,
         link.getAttribute('href'),
       ]),
@@ -225,6 +225,19 @@ describe('React routes and task workspace', () => {
   });
 });
 describe('migrated demo interactions', () => {
+  it('splits pasted skills only on request and returns focus to the field', async () => {
+    page('/resume');
+    await settleResume();
+    const skills = input('resume-skills');
+    const pasted = 'Python、 SQL，C++;;\n A/B 测试';
+    fireEvent.change(skills, { target: { value: pasted } });
+    expect(skills.value).toBe(pasted);
+    fireEvent.click(screen.getByRole('button', { name: /拆成多行/ }));
+    expect(skills.value).toBe('Python\nSQL\nC++\nA/B 测试');
+    expect(document.activeElement).toBe(skills);
+    expect(screen.queryByRole('button', { name: /拆成多行/ })).toBeNull();
+  });
+
   it('upload opens the file picker and pasted text waits for explicit recognition', async () => {
     handler = (path, options) =>
       path.endsWith('/preview')
@@ -313,7 +326,7 @@ describe('React lifecycle and protected fields', () => {
     fireEvent.change(input('resume-education'), { target: { value: '' } });
     fireEvent.change(input('resume-skills'), { target: { value: 'SQL' } });
     fireEvent.click(document.querySelector('[data-view=home]')!);
-    await screen.findByRole('heading', { name: '求职工作台' });
+    await screen.findByRole('heading', { name: '继续整理你的简历' });
     fireEvent.click(document.querySelector('[data-view=resume]')!);
     await settleResume();
     expect(input('resume-skills').value).toBe('SQL');
@@ -647,10 +660,10 @@ describe('desktop workspace operations', () => {
     fireEvent.keyDown(input('quick-resume'), { key: 'Enter' });
     await screen.findByText('缓存中的优化建议');
     expect(requests.filter((r) => r.path === '/api/v1/diagnoses')).toHaveLength(1);
-    expect(screen.getByRole('link', { name: '返回简历编辑 →' }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: '返回简历修改' }).getAttribute('href')).toBe(
       '/resume',
     );
-    expect(screen.getByRole('link', { name: '返回岗位管理 →' }).getAttribute('href')).toBe('/jobs');
+    expect(screen.getByRole('link', { name: '岗位库' }).getAttribute('href')).toBe('/jobs');
   });
   it.each([
     ['【风险提醒】确认项目中由你负责的接口', '确认项目中由你负责的接口'],
@@ -816,9 +829,9 @@ it('home recognizes direct diagnosis while keeping unrun matching incomplete', a
     </MemoryRouter>,
   );
   await screen.findByText('已生成建议');
-  const items = document.querySelectorAll('.workflow-steps > li');
+  const items = document.querySelectorAll('.trail > li');
   expect(items[2].getAttribute('data-state')).toBe('pending');
-  expect(items[3].getAttribute('data-state')).toBe('complete');
+  expect(items[3].getAttribute('data-state')).toBe('done');
   expect(document.getElementById('home-next')?.getAttribute('href')).toBe('/diagnosis');
   expect(requests.filter((r) => r.options.method === 'POST')).toHaveLength(0);
 });

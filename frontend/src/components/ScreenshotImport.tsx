@@ -17,6 +17,7 @@ export default function ScreenshotImport({
   const [error, setError] = useState('');
   const [running, setRunning] = useState(false);
   const locked = busy || running;
+
   useEffect(() => {
     if (!selected) {
       setPreview('');
@@ -26,6 +27,7 @@ export default function ScreenshotImport({
     setPreview(url);
     return () => URL.revokeObjectURL(url);
   }, [selected]);
+
   function choose(file?: File) {
     if (!file || locked) return;
     if (!/\.(png|jpe?g|webp)$/i.test(file.name) || !file.size || file.size > 10 * 1024 * 1024) {
@@ -35,10 +37,19 @@ export default function ScreenshotImport({
     setError('');
     setSelected(file);
   }
+
   return (
     <section
-      className={`screenshot-import ${selected ? 'has-preview' : ''}`}
       aria-label={`${subject}截图导入`}
+      style={{
+        padding: '12px 14px',
+        borderRadius: 12,
+        background: 'var(--bg-paper)',
+        border: '1px solid var(--border-hairline)',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 10,
+      }}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault();
@@ -57,53 +68,77 @@ export default function ScreenshotImport({
           e.target.value = '';
         }}
       />
-      <div className="screenshot-import-heading">
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
         <div>
-          <h3>从截图导入</h3>
-          <p>先预览图片，再识别内容</p>
+          <h3 style={{ fontSize: 13.5, fontWeight: 600 }}>从截图导入</h3>
+          <p style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+            PNG / JPEG / WEBP · 最大 10 MB
+          </p>
         </div>
-        <Button tone="secondary" disabled={locked} onClick={() => picker.current?.click()}>
+        <Button
+          size="sm"
+          tone="secondary"
+          disabled={locked}
+          onClick={() => picker.current?.click()}
+        >
           <Icon name="upload" />
           {selected ? '更换图片' : '选择图片'}
         </Button>
       </div>
-      {selected && (
-        <>
-          <div className="screenshot-preview">
-            {preview && <img src={preview} alt={`${subject}截图预览`} />}
-          </div>
-          <div className="screenshot-import-footer">
-            <span className="screenshot-filename" title={selected.name}>
-              {selected.name}
-            </span>
-            <div className="inline-actions">
-              <Button tone="ghost" disabled={locked} onClick={() => setSelected(null)}>
-                移除
-              </Button>
-              <Button
-                tone="primary"
-                disabled={locked}
-                onClick={async () => {
-                  if (locked) return;
-                  setRunning(true);
-                  try {
-                    await onRecognize(selected);
-                  } finally {
-                    setRunning(false);
-                  }
-                }}
-              >
-                {running ? '正在识别…' : '识别截图'}
-              </Button>
-            </div>
-          </div>
-          <p className="screenshot-hint">点击识别才会发送图片至所选模型，结果可编辑后保存。</p>
-        </>
+
+      {error && (
+        <p className="feedback err" role="alert" data-error="true">
+          {error}
+        </p>
       )}
-      {!selected && (
-        <p className="screenshot-hint">也可拖入图片 · PNG / JPEG / WEBP · 最大 10 MB</p>
+
+      {selected && preview && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <img
+            src={preview}
+            alt={`${subject}截图预览`}
+            style={{
+              width: '100%',
+              maxHeight: 180,
+              objectFit: 'contain',
+              borderRadius: 8,
+              background: 'var(--bg-surface)',
+            }}
+          />
+          <div style={{ display: 'flex', gap: 8 }}>
+            <Button
+              size="sm"
+              tone="primary"
+              disabled={locked}
+              onClick={async () => {
+                setRunning(true);
+                setError('');
+                try {
+                  await onRecognize(selected);
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : '截图识别未完成，请重试。');
+                } finally {
+                  setRunning(false);
+                }
+              }}
+            >
+              <Icon name="diagnosis" />
+              {running ? '识别中…' : '识别截图'}
+            </Button>
+            <Button
+              size="sm"
+              tone="ghost"
+              disabled={locked}
+              onClick={() => {
+                setSelected(null);
+                setError('');
+              }}
+            >
+              移除
+            </Button>
+          </div>
+        </div>
       )}
-      {error && <p role="alert">{error}</p>}
     </section>
   );
 }

@@ -28,6 +28,17 @@ async function run() {
     });
     await page.goto(base);
     await page.locator('[data-module="home"]').waitFor();
+    const skip = page.locator('.skip-link');
+    await skip.focus();
+    assert.ok(
+      await skip.evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        return document.elementFromPoint(rect.left + 8, rect.top + 8) === el;
+      }),
+      'Skip link must be above the sticky header',
+    );
+    await skip.press('Enter');
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'main-content');
     const initial = scripts.size;
     for (const [path, selector] of routes) {
       await page.evaluate((route) => {
@@ -66,13 +77,30 @@ async function run() {
         'Overflow: ' + path,
       );
     }
-    assert.equal(await page.locator('.progress-dial svg').evaluate((el) => el.getAnimations().length), 0);
+    assert.equal(
+      await page.locator('.journey').evaluate((el) => el.getAnimations({ subtree: true }).length),
+      0,
+    );
     const settings = page.getByRole('button', { name: '设置', exact: true });
     await settings.click();
     await page.locator('dialog[open]').first().waitFor();
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.querySelector('dialog[open]'));
     assert.ok(await settings.evaluate((el) => document.activeElement === el));
+    await page.keyboard.press('Control+k');
+    const search = page.getByRole('textbox', { name: '查找页面' });
+    await search.fill('历史简历');
+    await search.press('Enter');
+    await page.locator('.history-page').waitFor();
+    await page.waitForFunction(() => document.activeElement?.tagName === 'H1');
+    await page.getByRole('button', { name: '保存并退出', exact: true }).click();
+    await page.getByRole('button', { name: '继续使用' }).click();
+    assert.equal(await page.locator('dialog[open]').count(), 0);
+    assert.ok(
+      await page.evaluate(
+        () => document.activeElement?.getAttribute('aria-label') === '保存并退出',
+      ),
+    );
     assert.deepEqual(errors, []);
     console.log('PASS: visited all lazy routes and returned home without script errors.');
   } finally {
