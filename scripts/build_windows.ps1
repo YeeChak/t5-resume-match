@@ -1,8 +1,13 @@
 ﻿param([string]$DistPath = 'dist', [string]$WorkPath = 'build')
 $ErrorActionPreference = 'Stop'
-if ($env:OS -ne 'Windows_NT') { throw 'Build on Windows with uv installed.' }
+if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) { throw 'Build on Windows with uv installed.' }
 Push-Location (Split-Path $PSScriptRoot -Parent)
 try {
+    foreach ($item in @('Vitae/.env', 'Vitae/.runtime', 'Vitae/data')) {
+        if (Test-Path -LiteralPath (Join-Path $DistPath $item)) {
+            throw 'The destination contains runtime data. Choose a fresh -DistPath.'
+        }
+    }
     if (-not (Get-Command uv -ErrorAction SilentlyContinue)) { throw 'uv is required to build.' }
     if (-not (Get-Command npm -ErrorAction SilentlyContinue)) { throw 'Node/npm is required on the build machine only.' }
     npm --prefix frontend ci

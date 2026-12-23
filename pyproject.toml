@@ -11,9 +11,9 @@ dependencies = [
   "pgvector>=0.4,<0.5",
   "psycopg[binary]>=3.2,<4",
   "python-multipart>=0.0.20,<1",
-  "pypdf>=6.18,<7",
+  "pypdf>=6.21.4,<7",
   "defusedxml>=0.7,<1",
-  "pillow>=11,<13",
+  "pillow>=13,<14",
 ]
 
 [dependency-groups]

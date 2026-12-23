@@ -2,6 +2,7 @@
 
 import math
 import re
+import sys
 import unicodedata
 from dataclasses import dataclass
 from functools import lru_cache
@@ -103,15 +104,22 @@ def encode_batches(provider, texts):
     return vectors
 
 
+if sys.version_info >= (3, 12):
+    dot = math.sumprod
+else:
+
+    def dot(left, right):
+        return sum(a * b for a, b in zip(left, right, strict=True))
+
+
 def score_vectors(requirements, evidence, vectors):
     if not requirements or not evidence or len(vectors) != len(requirements) + len(evidence):
         raise ValueError("incompatible scoring inputs")
     vectors = [unit(v, DIMENSION) for v in vectors]
+    documents = vectors[len(requirements) :]
     pairs = []
     for requirement, query in zip(requirements, vectors[: len(requirements)], strict=True):
-        scores = [
-            sum(a * b for a, b in zip(query, v, strict=True)) for v in vectors[len(requirements) :]
-        ]
+        scores = [dot(query, v) for v in documents]
         best = max(range(len(scores)), key=scores.__getitem__)
         pairs.append(
             SemanticEvidence(requirement, evidence[best], max(-1.0, min(1.0, scores[best])))

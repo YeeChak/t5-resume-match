@@ -130,6 +130,13 @@ class JobsService:
             gap_analysis=explanation,
         )
 
+    def evidence_index(self, resume: Resume, exclude=()):
+        from .retrieval import EvidenceIndex
+
+        return EvidenceIndex(
+            resume.experience, self.embedding if self.semantic_weight else None, exclude
+        )
+
     def assess(self, resume: Resume, jd: JD):
         from .assessment import assess
 

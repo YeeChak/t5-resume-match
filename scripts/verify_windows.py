@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 from urllib.error import URLError
-from urllib.request import ProxyHandler, build_opener
+from urllib.request import ProxyHandler, Request, build_opener
 
 
 def verify(folder):
@@ -59,7 +59,9 @@ def verify(folder):
             "timeout",
         }
         with (folder.parent / (folder.name + "-smoke.log")).open("wb") as log:
-            process = subprocess.Popen([str(exe)], stdout=log, stderr=log, **options)
+            process = subprocess.Popen(
+                [str(exe), "--no-browser"], stdout=log, stderr=log, **options
+            )
             try:
                 for _ in range(150):
                     if process.poll() is not None:
@@ -87,6 +89,24 @@ def verify(folder):
                 with urlopen("http://127.0.0.1:8000/api/v1/modules", timeout=5) as response:
                     modules = json.load(response)
                 assert len(modules) == 4 and all(not m["is_mock"] for m in modules.values())
+
+                def post(path, data):
+                    request = Request(
+                        "http://127.0.0.1:8000/api/v1/" + path,
+                        data=json.dumps(data).encode(),
+                        headers={"Content-Type": "application/json"},
+                    )
+                    with urlopen(request, timeout=10) as response:
+                        statuses[path] = response.status
+                        return json.load(response)
+
+                resume = post(
+                    "resumes",
+                    {"raw_text": "fixture", "skills": ["Python"], "experience": ["Python ETL"]},
+                )
+                job = post("jobs", {"title": "Demo", "jd_text": "Python", "skills": ["Python"]})
+                result = post("agent/runs", {"resume_id": resume["id"], "jd_id": job["id"]})
+                assert result["model_calls"] == 0 and result["findings"][0]["method"] == "direct"
                 assert (folder / "data/t5.db").is_file()
                 print(
                     json.dumps(

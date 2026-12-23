@@ -1,5 +1,9 @@
 name: Maintenance CI
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 on:
+  workflow_dispatch:
   push:
     branches: [main, 'feat/**', 'fix/**', 'chore/**', 'docs/**', 'test/**', 'refactor/**']
   pull_request:
@@ -16,13 +20,14 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: astral-sh/setup-uv@v6
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: ${{ matrix.python }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
       - run: uv sync --locked
@@ -36,6 +41,49 @@ jobs:
       - name: Check required module contracts
         run: uv run --locked python -m scripts.check_modules --ci
       - run: node scripts/check_frontend.mjs
+      - run: uv run --locked python -m scripts.evaluate_agent
+      - name: Exercise real local HTTP and browser flow
+        if: matrix.os == 'windows-latest' && matrix.python == '3.13'
+        run: node frontend/tests/product-shell-smoke.cjs --desktop assessment studio
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - run: npm --prefix frontend audit --package-lock-only --audit-level=high
+      - run: uv export --locked --no-dev --no-emit-project --output-file requirements.txt --quiet
+      - run: uvx pip-audit@2.10.1 -r requirements.txt --no-deps --disable-pip
+  portable:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    needs: [test, postgres, audit]
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - run: ./scripts/build_windows.ps1
+      - run: uv run --locked --group build python -m scripts.package_windows
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Vitae-windows-x64
+          path: dist/Vitae-windows-x64.zip*
+          if-no-files-found: error
+          retention-days: 14
   postgres:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -55,11 +103,13 @@ jobs:
       T5_DATABASE_URL: postgresql+psycopg://t5_test:ci-only-password@127.0.0.1:5432/t5_test
       T5_TEST_DATABASE_URL: postgresql+psycopg://t5_test:ci-only-password@127.0.0.1:5432/t5_test
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: '3.13'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
       - run: uv sync --locked

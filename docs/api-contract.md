@@ -27,6 +27,7 @@
 | `GET /api/v1/jobs` | `limit=20&offset=0` | JD 数组 |
 | `GET /api/v1/jobs/{id}` | 无 | JD |
 | `POST /api/v1/matches` | PairInput | 201，MatchRecord |
+| `POST /api/v1/agent/runs` | AgentRequest | 200，含任务、证据、执行记录的 [AgentResult](agent.md)，限本机同源 |
 | `GET /api/v1/matches/{id}` | 无 | MatchRecord |
 | `POST /api/v1/matches/{id}/assessment` | 无请求体 | 200，含综合评估的 MatchRecord |
 | `POST /api/v1/diagnoses` | PairInput | 201，DiagnosisRecord |

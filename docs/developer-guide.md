@@ -150,6 +150,10 @@ print(saved["keyword_score"], saved["missing_skills"])
 
 ### Windows 交付
 
+主分支推送或手动运行 Maintenance CI 时，测试矩阵、PostgreSQL 和依赖审计通过后才构建 Windows 压缩包。工作流只上传保留 14 天的构建产物，不创建公开 Release。前端浏览器验收在 Windows Edge 上运行。求职助手的离线指标和用例见[执行与评测](agent.md)。
+
 在 Windows 构建机运行 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build_windows.ps1`。构建脚本以白名单打包前端产物、运行依赖及固定资源。不要把正在使用的便携目录当作构建输出目录。
 
 在干净目录中验证整份 `dist/Vitae`，检查首次启动、保存读回、退出重启和无密钥练习。分发时使用未包含用户记录、密钥和个人配置的原始构建目录。完整步骤见[便携版说明](windows-portable.md)。
+
+构建后运行 `uv run --locked --group build python -m scripts.package_windows`。验证器需要本机 8000 端口空闲，在临时解压副本上执行 `Vitae.exe --no-browser`，使用占位密钥和合成数据。验证成功后可用 `Get-FileHash dist/Vitae-windows-x64.zip -Algorithm SHA256` 对照同目录的校验文件。校验和只能检查内容一致性，不能证明发布者身份。

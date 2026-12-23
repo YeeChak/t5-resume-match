@@ -32,8 +32,9 @@ def main():
             )
         )
         return
-    if sys.argv[1:]:
-        raise SystemExit("Usage: Vitae.exe")
+    headless = sys.argv[1:] == ["--no-browser"]
+    if sys.argv[1:] and not headless:
+        raise SystemExit("Usage: Vitae.exe [--no-browser]")
 
     import uvicorn
 
@@ -43,7 +44,7 @@ def main():
         async def startup(self, sockets=None):
             await super().startup(sockets)
             # Uvicorn has completed lifespan AND bound its own socket at this point.
-            if self.started:
+            if self.started and not headless:
                 await asyncio.to_thread(webbrowser.open, "http://127.0.0.1:8000/")
 
     BrowserServer(

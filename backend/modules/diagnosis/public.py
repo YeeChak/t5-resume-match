@@ -48,6 +48,30 @@ class DiagnosisService:
         # Fixed stripes keep memory bounded and coalesce simultaneous identical inputs.
         self._stripes = [threading.Lock() for _ in range(16)]
 
+    def plan(self, state: dict) -> str:
+        """Use existing protocol, key handling and bounded transport, without diagnostic prompts."""
+        instruction = (
+            'Return JSON only: {"steps":[{"tool":"lookup","focus":[0,1]}]}. '
+            "Plan 1-3 calls for the goal. Only the first call executes before replanning. "
+            "Choose a tool and up to five unique integer IDs from its eligible list. "
+            "lookup checks exact project evidence, expand retrieves related evidence, "
+            "revise creates a revision task, practice creates an interview exercise. "
+            "audit challenges impact claims. Prefer audit for quantitative evidence or "
+            "a gap between declared and demonstrated skills. "
+            "Prioritize uncovered skills for revision and direct project examples for practice. "
+            "Batch similar cases and use feedback to resolve remaining gaps."
+        )
+        token = attempt_context.set((1, 20.0))
+        try:
+            return self.client.complete(
+                [
+                    {"role": "system", "content": instruction},
+                    {"role": "user", "content": json.dumps(state)},
+                ]
+            )
+        finally:
+            attempt_context.reset(token)
+
     def diagnose(self, data: DiagnosisInput) -> DiagnosisResult:
         detail = self.diagnose_detail(data)
         suggestions = [

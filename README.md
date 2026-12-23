@@ -33,6 +33,8 @@ Vitae 是一个本地运行的 AI 求职工作台，围绕「确认简历 → �
 
 ## 产品能力
 
+**求职助手**位于匹配分析页。生成修改清单、练习面试追问，或排除不相关的项目片段后重新规划。默认在本机执行，可单独开启诊断模型规划。详见[执行流程、隐私边界与效果评测](docs/agent.md)。
+
 | 工作区 | 可以做什么 | 设计重点 |
 | --- | --- | --- |
 | **简历** | 粘贴文本、导入 PDF / DOCX / TXT 或识别截图；核对结构化字段、编辑、保存与查看历史 | 保留原文；重解析保护人工编辑；保存形成可读回的版本 |
@@ -64,7 +66,7 @@ flowchart LR
 
 ### Windows 便携版
 
-获取已构建的便携包后，解压完整 `Vitae` 文件夹，双击 `Vitae.exe`。在侧栏 **设置** 中新建模型配置、填入自己的 API Key、测试并保存，再勾选要使用的功能。最终用户无需安装 Python、Node.js、Git 或 uv。
+获取已构建的便携包后，解压完整 `Vitae` 文件夹，双击 `Vitae.exe`。在右上角的 **设置** 中新建模型配置、填入自己的 API Key、测试并保存，再勾选要使用的功能。最终用户无需安装 Python、Node.js、Git 或 uv。
 
 程序默认打开 [本地工作台](http://127.0.0.1:8000/)。请保留 `_internal` 等完整目录，并解压到可写位置；数据库位于包内 `data/t5.db`，模型设置位于 `.runtime/ai-settings.json`。移动整个目录可保留数据与配置。8000 端口被占用时需要先解决占用再启动。
 
@@ -169,6 +171,7 @@ docs/                                使用说明、架构、契约与验证记�
 npm --prefix frontend run build
 uv run --locked python -m scripts.check_scope
 uv run --locked python -m scripts.check_modules --ci
+uv run --locked python -m scripts.evaluate_agent
 uv run --locked lint-imports --no-cache
 uv run --locked pytest -q
 uv run --locked ruff check backend tests scripts examples
@@ -185,9 +188,10 @@ Windows 开发机构建便携版：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/build_windows.ps1
+uv run --locked --group build python -m scripts.package_windows
 ```
 
-产物位于 `dist/Vitae/`，以完整目录分发。详细检查与条件见[便携版文档](docs/windows-portable.md)。
+第二条命令会解压并启动临时副本，检查静态资源、离线助手和诊断进程，成功后生成 `dist/Vitae-windows-x64.zip` 与 SHA-256 文件。请在首次使用前打包，保持构建目录干净。详细检查与条件见[便携版文档](docs/windows-portable.md)。
 
 ## 使用边界
 

@@ -1,6 +1,8 @@
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 
+from backend.api.ai_settings import local_settings
 from backend.api.dependencies import DB
+from backend.core.agent import run_agent
 from backend.core.services import (
     assessing,
     diagnosing,
@@ -11,6 +13,7 @@ from backend.core.services import (
     read_match,
     run_workflow,
 )
+from backend.schemas.agent import AgentRequest, AgentResult
 from backend.schemas.contracts import (
     DiagnosisRecord,
     MatchRecord,
@@ -19,6 +22,13 @@ from backend.schemas.contracts import (
 )
 
 router = APIRouter()
+
+
+@router.post(
+    "/agent/runs", response_model=AgentResult, tags=["core"], dependencies=[Depends(local_settings)]
+)
+def agent(data: AgentRequest, request: Request):
+    return run_agent(request.app.state.engine, request.app.state.providers, data)
 
 
 @router.post("/matches", response_model=MatchRecord, status_code=201, tags=["jobs"])
